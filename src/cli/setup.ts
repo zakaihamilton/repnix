@@ -16,6 +16,7 @@ import { resolveDiagnosticLogger, type DiagnosticOptions } from "./options.js";
 export interface SetupOptions extends DiagnosticOptions {
   plan?: boolean;
   applyPlan?: string;
+  yes?: boolean;
   format?: "text" | "json";
 }
 
@@ -136,6 +137,8 @@ export async function setupCommand(options: SetupOptions = {}): Promise<number> 
   if (options.format && !["text", "json"].includes(options.format))
     throw new Error(`Unknown setup format '${options.format}'. Use text or json.`);
   if (options.plan && options.applyPlan) throw new Error("Use either --plan or --apply-plan, not both.");
+  if (options.yes && !options.applyPlan)
+    throw new Error("Use `--yes` with `--apply-plan <file>`, or use `repnix sync` for non-interactive setup.");
   if (options.plan) {
     const { audit, plan, selected } = await createDefaultPlan(options);
     const saved = serializeInstallPlan(plan, { providers: selected, includeCi: false });
@@ -147,8 +150,10 @@ export async function setupCommand(options: SetupOptions = {}): Promise<number> 
     return audit.context.diagnostics.some((diagnostic) => diagnostic.severity === "error") ? 2 : 0;
   }
   if (options.applyPlan) {
-    if (!process.stdin.isTTY || !process.stdout.isTTY)
-      throw new Error("Applying a saved setup plan requires an interactive terminal for confirmation.");
+    if (!options.yes && (!process.stdin.isTTY || !process.stdout.isTTY))
+      throw new Error(
+        "Applying a saved setup plan requires an interactive terminal for confirmation. Pass --yes to apply non-interactively.",
+      );
     const raw: unknown = JSON.parse(await readFile(path.resolve(options.applyPlan), "utf8"));
     const saved = parseSavedInstallPlan(raw);
     const audit = await auditRepository(process.cwd(), options);
@@ -164,6 +169,22 @@ export async function setupCommand(options: SetupOptions = {}): Promise<number> 
       audit.registry,
     );
     assertSavedPlanMatches(saved, plan);
+    if (options.yes) {
+      if (plan.conflicts.length > 0) {
+        process.stderr.write(
+          `Cannot apply saved setup plan non-interactively due to conflicts:\n${plan.conflicts.map((conflict) => `- ${conflict}`).join("\n")}\n`,
+        );
+        return 2;
+      }
+      await applyInstallPlan(
+        audit.context,
+        plan,
+        resolveDiagnosticLogger(options),
+        options.timeout === undefined ? undefined : options.timeout * 1000,
+      );
+      process.stdout.write("Repository health setup complete. Run `repnix check` to verify the checks.\n");
+      return 0;
+    }
     note(renderSetupPreview(plan), "Saved setup plan");
     const apply = await confirm({ message: "Apply this saved and revalidated setup plan?", initialValue: false });
     if (isCancel(apply) || !apply) return 0;

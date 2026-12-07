@@ -18,7 +18,7 @@ function healthStatus(status: string): string {
   return pc.yellow("WARN");
 }
 
-function healthResultLabel(status: string, findings: number): string {
+export function healthResultLabel(status: string, findings: number): string {
   if (status === "pass") return "passed";
   if (status === "error") return "setup needed";
   if (status === "skipped") return "not run";

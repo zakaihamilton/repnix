@@ -1,13 +1,24 @@
 import { readFile } from "node:fs/promises";
 import path from "node:path";
 import { z } from "zod";
-import type { HealthCategory } from "../core/health-category.js";
+import { HEALTH_CATEGORIES, type HealthCategory } from "../core/health-category.js";
 import type { RepositoryContext, RepositoryRole } from "../core/types.js";
 
 const categoryMode = z.enum(["required", "optional", "off"]);
 const categoryConfig = z.object({ mode: categoryMode }).strict();
 const repositoryRole = z.enum(["cli", "library", "web-app", "node-app", "tooling"]);
 const categories = z.record(z.string(), categoryConfig);
+const customCheckSchema = z
+  .object({
+    id: z.string().regex(/^[a-z0-9][a-z0-9-]*$/, "Custom check id must be lowercase alphanumeric with hyphens."),
+    name: z.string().min(1),
+    category: z.enum(HEALTH_CATEGORIES),
+    command: z.string().min(1),
+    severity: z.enum(["info", "warning", "error"]).default("error"),
+    scope: z.string().min(1).optional(),
+  })
+  .strict();
+
 const schema = z
   .object({
     schemaVersion: z.literal(1).default(1),
@@ -55,6 +66,12 @@ const schema = z
           .optional(),
       })
       .strict()
+      .optional(),
+    customChecks: z
+      .array(customCheckSchema)
+      .refine((checks) => new Set(checks.map((check) => check.id)).size === checks.length, {
+        message: "Custom check ids must be unique.",
+      })
       .optional(),
   })
   .strict();

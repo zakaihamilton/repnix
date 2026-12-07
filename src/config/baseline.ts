@@ -90,3 +90,36 @@ export async function enableBaselineConfig(root: string, file: string): Promise<
   config.baseline = { path: file, failOn: "new" };
   await writeFile(configPath, formatJson(config, existingRaw), "utf8");
 }
+
+export async function pruneBaseline(
+  root: string,
+  file: string,
+  existing: BaselineFile,
+  run: HealthRun,
+): Promise<{ removed: number; remaining: number }> {
+  if (run.summary.errors > 0)
+    throw new Error("Cannot prune a baseline while one or more providers failed to complete.");
+  const baselinePath = path.resolve(root, file);
+  if (path.relative(root, baselinePath).startsWith(".."))
+    throw new Error("Baseline path must stay inside the repository.");
+  const currentFingerprints = new Set(
+    run.results.flatMap((result) => result.findings.map((finding) => finding.fingerprint)),
+  );
+  const remainingEntries = existing.entries.filter((entry) => currentFingerprints.has(entry.fingerprint));
+  const removed = existing.entries.length - remainingEntries.length;
+  if (removed > 0) {
+    let existingRaw: string | undefined;
+    try {
+      existingRaw = await readFile(baselinePath, "utf8");
+    } catch (error) {
+      if ((error as NodeJS.ErrnoException).code !== "ENOENT") throw error;
+    }
+    const updated: BaselineFile = {
+      schemaVersion: 1,
+      generatedAt: new Date().toISOString(),
+      entries: remainingEntries,
+    };
+    await writeFile(baselinePath, formatJson(updated, existingRaw), "utf8");
+  }
+  return { removed, remaining: remainingEntries.length };
+}

@@ -1,6 +1,6 @@
 import { mkdir, writeFile } from "node:fs/promises";
 import path from "node:path";
-import type { HealthFinding } from "../core/types.js";
+import type { HealthFinding, HealthRun } from "../core/types.js";
 import { parseHealthRun, setupCheckActions, setupCheckCommand, setupCheckRows } from "../tui/check-results-model.js";
 
 export interface SavedSetupCheckReports {
@@ -138,6 +138,11 @@ export function renderSetupHealthReport(output: string): string {
   });
   lines.push("", "## Verify", "", "```sh", "repnix check", "```", "");
   return lines.join("\n");
+}
+
+/** Render the full AI-ready markdown health report directly from a HealthRun object. */
+export function renderHealthMarkdown(run: HealthRun): string {
+  return renderSetupHealthReport(JSON.stringify(run));
 }
 
 /** Render the concise setup check runbook summary markdown file. */

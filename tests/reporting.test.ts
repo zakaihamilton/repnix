@@ -1,6 +1,18 @@
+import { mkdtemp, readFile, rm } from "node:fs/promises";
+import os from "node:os";
+import path from "node:path";
 import { stripVTControlCharacters } from "node:util";
 import { describe, expect, it } from "vitest";
-import { renderAudit, renderExplain, renderHealth, wrapTerminalText } from "../src/reporting/console-reporter.js";
+import {
+  appendGithubStepSummary,
+  renderAudit,
+  renderExplain,
+  renderGithubActions,
+  renderGithubStepSummary,
+  renderHealth,
+  renderHealthMarkdown,
+  wrapTerminalText,
+} from "../src/reporting/console-reporter.js";
 import type { AuditModel } from "../src/recommendations/recommendation-engine.js";
 import type { HealthResult, HealthRun } from "../src/core/types.js";
 
@@ -337,5 +349,98 @@ describe("console reporting", () => {
     expect(output).toContain("src/repeated.ts (6)");
     expect(output).toContain("repnix check duplication --format json");
     expect(output).not.toContain("Duplicated block 6");
+  });
+
+  it("renders GitHub Actions workflow annotations, step summaries, and Markdown reports", async () => {
+    const run = {
+      schemaVersion: 1,
+      generatedAt: "2026-10-09T00:00:00.000Z",
+      repository: {
+        root: "/tmp/project",
+        packageManager: "pnpm",
+        kinds: ["node-application"],
+        frameworks: [],
+        languages: ["TypeScript"],
+        scopes: [{ path: ".", roles: ["node-app"] }],
+      },
+      summary: {
+        status: "findings",
+        findings: 2,
+        newFindings: 1,
+        existingFindings: 1,
+        resolvedFindings: 0,
+        errors: 1,
+        exitCode: 2,
+      },
+      results: [
+        {
+          provider: "knip",
+          name: "Knip",
+          category: "dead-code",
+          status: "warn",
+          durationMs: 12,
+          findings: [
+            {
+              id: "f1",
+              fingerprint: "fp1",
+              type: "unused-export",
+              provider: "Knip",
+              category: "dead-code",
+              severity: "warning",
+              baselineState: "new",
+              message: "Unused: foo, bar\n100% certain",
+              file: "src/a,b:c.ts",
+              line: 10,
+              column: 3,
+            },
+            {
+              id: "f2",
+              fingerprint: "fp2",
+              type: "unused-file",
+              provider: "Knip",
+              category: "dead-code",
+              severity: "error",
+              baselineState: "existing",
+              message: "Old issue",
+            },
+          ],
+        },
+        {
+          provider: "stylelint",
+          name: "Stylelint",
+          category: "styles",
+          status: "error",
+          durationMs: 5,
+          findings: [],
+          message: "Missing config\nline 2",
+        },
+      ],
+    } as unknown as HealthRun;
+
+    const annotations = renderGithubActions(run);
+    expect(annotations).toContain(
+      "::warning file=src/a%2Cb%3Ac.ts,line=10,col=3,title=Knip (dead-code)::Unused: foo, bar%0A100%25 certain",
+    );
+    expect(annotations).toContain("::error title=Knip (dead-code)::Old issue");
+    expect(annotations).toContain("::error title=Stylelint (styles)::Missing config%0Aline 2");
+
+    const stepSummary = renderGithubStepSummary(run);
+    expect(stepSummary).toContain("## RepNix Health Summary");
+    expect(stepSummary).toContain("### Provider errors");
+    expect(stepSummary).toContain("### New findings");
+    expect(stepSummary).not.toContain("Old issue");
+
+    const markdown = renderHealthMarkdown(run);
+    expect(markdown).toContain("# RepNix health report");
+    expect(markdown).toContain("Unused: foo, bar");
+
+    const dir = await mkdtemp(path.join(os.tmpdir(), "repnix-gh-summary-"));
+    try {
+      const summaryFile = path.join(dir, "summary.md");
+      await appendGithubStepSummary(run, summaryFile);
+      expect(await readFile(summaryFile, "utf8")).toContain("## RepNix Health Summary");
+    } finally {
+      await rm(dir, { recursive: true, force: true });
+    }
   });
 });
