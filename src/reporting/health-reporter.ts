@@ -160,7 +160,10 @@ export function renderHealthDetails(run: HealthRun): string {
       if (finding.baselineState) addWrapped(lines, `Baseline: ${finding.baselineState}`, width);
       if (finding.remediation) addWrapped(lines, `How to fix: ${finding.remediation}`, width);
       if (finding.documentationUrl) addWrapped(lines, `Documentation: ${finding.documentationUrl}`, width);
-      if (finding.type === "command-failure" && typeof finding.metadata?.output === "string") {
+      if (
+        (finding.type === "command-failure" || finding.type === "custom-check-failure") &&
+        typeof finding.metadata?.output === "string"
+      ) {
         addWrapped(lines, "Command output:", width);
         for (const line of redactSensitiveText(stripVTControlCharacters(finding.metadata.output)).split("\n")) {
           addWrapped(lines, line, width, "  ", "  ");

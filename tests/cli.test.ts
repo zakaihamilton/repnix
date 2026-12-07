@@ -567,6 +567,10 @@ for (const file of ["repnix.config.json", ".repnix-baseline.json"]) {
         entries: unknown[];
       };
       expect(baseline.entries).toEqual([]);
+
+      const rejected = await runCli(root, ["check", "--prune-baseline", "--changed"]);
+      expect(rejected.code).toBe(2);
+      expect(rejected.stderr).toContain("Cannot combine --prune-baseline with --changed");
     },
   );
 });

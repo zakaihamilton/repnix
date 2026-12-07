@@ -2,7 +2,7 @@ import { readFile, writeFile } from "node:fs/promises";
 import path from "node:path";
 import { z } from "zod";
 import type { BaselineFile, HealthRun } from "../core/types.js";
-import { HEALTH_CATEGORIES } from "../core/health-category.js";
+import { HEALTH_CATEGORIES, type HealthCategory } from "../core/health-category.js";
 import { formatJson } from "./json-format.js";
 
 const entrySchema = z
@@ -61,12 +61,19 @@ export function baselineFromRun(run: HealthRun): BaselineFile {
   return { schemaVersion: 1, generatedAt: new Date().toISOString(), entries };
 }
 
+function resolveBaselinePath(root: string, file: string): string {
+  const baselinePath = path.resolve(root, file);
+  const relative = path.relative(root, baselinePath);
+  if (relative === ".." || relative.startsWith(`..${path.sep}`) || path.isAbsolute(relative)) {
+    throw new Error("Baseline path must stay inside the repository.");
+  }
+  return baselinePath;
+}
+
 export async function writeBaseline(root: string, file: string, run: HealthRun): Promise<void> {
   if (run.summary.errors > 0)
     throw new Error("Cannot write a baseline while one or more providers failed to complete.");
-  const baselinePath = path.resolve(root, file);
-  if (path.relative(root, baselinePath).startsWith(".."))
-    throw new Error("Baseline path must stay inside the repository.");
+  const baselinePath = resolveBaselinePath(root, file);
   let existingRaw: string | undefined;
   try {
     existingRaw = await readFile(baselinePath, "utf8");
@@ -96,16 +103,18 @@ export async function pruneBaseline(
   file: string,
   existing: BaselineFile,
   run: HealthRun,
+  category?: HealthCategory,
 ): Promise<{ removed: number; remaining: number }> {
   if (run.summary.errors > 0)
     throw new Error("Cannot prune a baseline while one or more providers failed to complete.");
-  const baselinePath = path.resolve(root, file);
-  if (path.relative(root, baselinePath).startsWith(".."))
-    throw new Error("Baseline path must stay inside the repository.");
+  const baselinePath = resolveBaselinePath(root, file);
   const currentFingerprints = new Set(
     run.results.flatMap((result) => result.findings.map((finding) => finding.fingerprint)),
   );
-  const remainingEntries = existing.entries.filter((entry) => currentFingerprints.has(entry.fingerprint));
+  const remainingEntries = existing.entries.filter((entry) => {
+    if (category && entry.category !== category) return true;
+    return currentFingerprints.has(entry.fingerprint);
+  });
   const removed = existing.entries.length - remainingEntries.length;
   if (removed > 0) {
     let existingRaw: string | undefined;

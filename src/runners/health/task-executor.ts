@@ -275,7 +275,8 @@ export async function runCustomCheck(
 ): Promise<HealthResult> {
   const provider = `custom:${check.id}`;
   const scopeRoot = check.scope ? path.resolve(context.root, check.scope) : context.root;
-  if (path.relative(context.root, scopeRoot).startsWith("..")) {
+  const relativeScope = path.relative(context.root, scopeRoot);
+  if (relativeScope === ".." || relativeScope.startsWith(`..${path.sep}`) || path.isAbsolute(relativeScope)) {
     return customCheckErrorResult(
       check,
       `Custom check '${check.id}' scope '${check.scope}' must stay inside the repository.`,

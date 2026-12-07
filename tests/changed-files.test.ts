@@ -46,6 +46,12 @@ describe("changed files detection", () => {
     await writeFile(path.join(root, "untracked.md"), "# Note\n");
     expect(await detectChangedFiles(root)).toEqual(["untracked.md"]);
     expect(await detectChangedFiles(root, "main")).toEqual(["packages/web/app.tsx", "untracked.md"]);
+
+    // Calling from a nested subdirectory returns paths relative to that subdirectory.
+    expect(await detectChangedFiles(path.join(root, "packages", "web"), "main")).toEqual(["app.tsx"]);
+
+    // Reject option-like baseRef values.
+    await expect(detectChangedFiles(root, "--output=/tmp/pwn")).rejects.toThrow("Invalid base ref");
   });
 
   it("maps changed files to affected workspace scopes and falls back to all scopes on root config edits", () => {

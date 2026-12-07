@@ -80,6 +80,9 @@ export async function checkCommand(category: string | undefined, options: CheckO
   if (options.writeBaseline && options.pruneBaseline) {
     throw new Error("Use either --write-baseline or --prune-baseline, not both.");
   }
+  if (options.pruneBaseline && options.changed) {
+    throw new Error("Cannot combine --prune-baseline with --changed. Run a full check to prune the baseline safely.");
+  }
   const logger = resolveDiagnosticLogger(options);
   const audit = await auditRepository(process.cwd(), { ...options, logger });
   const availableCategories = audit.registry?.categories.map((entry) => entry.id) ?? HEALTH_CATEGORIES;
@@ -129,7 +132,13 @@ export async function checkCommand(category: string | undefined, options: CheckO
     return 0;
   }
   if (options.pruneBaseline && baseline && config.baseline) {
-    const pruned = await pruneBaseline(audit.context.root, config.baseline.path, baseline, run);
+    const pruned = await pruneBaseline(
+      audit.context.root,
+      config.baseline.path,
+      baseline,
+      run,
+      category && isHealthCategory(category) ? category : undefined,
+    );
     if (!options.output && !["json", "sarif", "github", "markdown"].includes(format)) {
       process.stdout.write(
         `\nPruned ${pruned.removed} resolved baseline ${pruned.removed === 1 ? "entry" : "entries"} (${pruned.remaining} remaining).\n`,

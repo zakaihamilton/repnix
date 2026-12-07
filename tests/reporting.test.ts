@@ -315,6 +315,31 @@ describe("console reporting", () => {
     expect(output).toContain("FAIL regression.test.ts");
     expect(output).toContain("API_TOKEN=[REDACTED]");
     expect(output).not.toContain("example-secret");
+
+    const customRun = {
+      ...run,
+      results: [
+        {
+          category: "architecture",
+          status: "fail",
+          findings: [
+            {
+              type: "custom-check-failure",
+              provider: "custom:arch",
+              category: "architecture",
+              severity: "error",
+              message: "Custom check failed.",
+              metadata: { output: "Forbidden import\nSECRET=top-secret" },
+            },
+          ],
+        },
+      ],
+    } as unknown as HealthRun;
+    const customOutput = renderExplain(customRun);
+    expect(customOutput).toContain("Command output:");
+    expect(customOutput).toContain("Forbidden import");
+    expect(customOutput).toContain("SECRET=[REDACTED]");
+    expect(customOutput).not.toContain("top-secret");
   });
 
   it("keeps repeated findings focused while preserving a path to every location", () => {

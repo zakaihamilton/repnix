@@ -36,6 +36,9 @@ async function hasGitHead(root: string): Promise<boolean> {
 
 /** Detect uncommitted changes, or changes since `baseRef` plus working tree changes. */
 export async function detectChangedFiles(root: string, baseRef?: string): Promise<string[]> {
+  if (baseRef !== undefined && (baseRef.trim() === "" || baseRef.startsWith("-"))) {
+    throw new Error(`Invalid base ref '${baseRef}' for --changed.`);
+  }
   try {
     const { stdout } = await execFile("git", ["rev-parse", "--is-inside-work-tree"], {
       cwd: root,
@@ -55,22 +58,41 @@ export async function detectChangedFiles(root: string, baseRef?: string): Promis
 
   if (baseRef) {
     try {
-      addAll(await runGitLines(root, ["diff", "--name-only", "--diff-filter=ACMRTUXB", `${baseRef}...HEAD`]));
+      addAll(
+        await runGitLines(root, [
+          "diff",
+          "--relative",
+          "--name-only",
+          "--diff-filter=ACMRTUXB",
+          `${baseRef}...HEAD`,
+          "--",
+        ]),
+      );
     } catch {
       try {
-        addAll(await runGitLines(root, ["diff", "--name-only", "--diff-filter=ACMRTUXB", baseRef, "HEAD"]));
+        addAll(
+          await runGitLines(root, [
+            "diff",
+            "--relative",
+            "--name-only",
+            "--diff-filter=ACMRTUXB",
+            baseRef,
+            "HEAD",
+            "--",
+          ]),
+        );
       } catch (error) {
         throw new Error(`Invalid base ref '${baseRef}' for --changed.`, { cause: error });
       }
     }
-    addAll(await runGitLines(root, ["diff", "--name-only", "--diff-filter=ACMRTUXB"]));
-    addAll(await runGitLines(root, ["diff", "--cached", "--name-only", "--diff-filter=ACMRTUXB"]));
+    addAll(await runGitLines(root, ["diff", "--relative", "--name-only", "--diff-filter=ACMRTUXB", "--"]));
+    addAll(await runGitLines(root, ["diff", "--relative", "--cached", "--name-only", "--diff-filter=ACMRTUXB", "--"]));
     addAll(await runGitLines(root, ["ls-files", "--others", "--exclude-standard"]));
   } else {
     if (await hasGitHead(root)) {
-      addAll(await runGitLines(root, ["diff", "--name-only", "--diff-filter=ACMRTUXB", "HEAD"]));
+      addAll(await runGitLines(root, ["diff", "--relative", "--name-only", "--diff-filter=ACMRTUXB", "HEAD", "--"]));
     }
-    addAll(await runGitLines(root, ["diff", "--cached", "--name-only", "--diff-filter=ACMRTUXB"]));
+    addAll(await runGitLines(root, ["diff", "--relative", "--cached", "--name-only", "--diff-filter=ACMRTUXB", "--"]));
     addAll(await runGitLines(root, ["ls-files", "--others", "--exclude-standard"]));
   }
 

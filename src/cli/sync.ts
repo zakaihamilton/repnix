@@ -18,9 +18,14 @@ export async function syncCommand(options: SyncOptions = {}): Promise<number> {
   }
   const logger = resolveDiagnosticLogger(options);
   const audit = await auditRepository(process.cwd(), { ...options, logger });
-  if (audit.context.diagnostics.some((item) => item.severity === "error")) {
+  const errors = audit.context.diagnostics.filter((item) => item.severity === "error");
+  if (errors.length > 0) {
     if (format === "json") {
       process.stdout.write(`${JSON.stringify({ status: "error", diagnostics: audit.context.diagnostics }, null, 2)}\n`);
+    } else {
+      for (const diagnostic of errors) {
+        process.stderr.write(`repnix sync: ${diagnostic.message}\n`);
+      }
     }
     return 2;
   }
