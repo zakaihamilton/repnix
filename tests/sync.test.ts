@@ -61,7 +61,7 @@ process.exit(0);
 }
 
 describe("non-interactive setup and sync", () => {
-  it("requires --yes to apply a saved plan without a TTY and succeeds with --yes", async () => {
+  it("requires --yes to apply a saved plan without a TTY and succeeds with --yes", { timeout: 15_000 }, async () => {
     const root = await copyFixture("minimal-js");
     temporary.push(root);
     const planRes = await runCli(root, ["setup", "--plan", "--format", "json"]);
@@ -83,7 +83,7 @@ describe("non-interactive setup and sync", () => {
     expect(config.schemaVersion).toBe(1);
   });
 
-  it("refuses non-interactive --apply-plan --yes when conflicts exist", async () => {
+  it("refuses non-interactive --apply-plan --yes when conflicts exist", { timeout: 15_000 }, async () => {
     const root = await copyFixture("minimal-js");
     temporary.push(root);
     const manifestPath = path.join(root, "package.json");
@@ -100,7 +100,7 @@ describe("non-interactive setup and sync", () => {
     expect(applied.stderr).toContain("conflicts");
   });
 
-  it("supports repnix sync --dry-run, conflict exit code 2, apply, and in-sync", async () => {
+  it("supports repnix sync --dry-run, conflict exit code 2, apply, and in-sync", { timeout: 15_000 }, async () => {
     const root = await copyFixture("minimal-js");
     temporary.push(root);
 

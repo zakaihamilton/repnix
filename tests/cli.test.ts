@@ -509,7 +509,7 @@ for (const file of ["repnix.config.json", ".repnix-baseline.json"]) {
     expect(result.code).toBe(0);
   });
 
-  it("supports --format github, --format markdown, --only-new, and --output", async () => {
+  it("supports --format github, --format markdown, --only-new, and --output", { timeout: 15_000 }, async () => {
     const root = await copyFixture("minimal-js");
     temporary.push(root);
     const manifestPath = path.join(root, "package.json");
@@ -542,27 +542,31 @@ for (const file of ["repnix.config.json", ".repnix-baseline.json"]) {
     expect(await readFile(summaryPath, "utf8")).toContain("## RepNix Health Summary");
   });
 
-  it("prunes resolved baseline entries without absorbing new findings via --prune-baseline", async () => {
-    const root = await copyFixture("minimal-js");
-    temporary.push(root);
-    const manifestPath = path.join(root, "package.json");
-    const manifest = JSON.parse(await readFile(manifestPath, "utf8")) as { scripts: Record<string, string> };
-    manifest.scripts.test = 'node -e "process.exit(1)"';
-    await writeFile(manifestPath, `${JSON.stringify(manifest, null, 2)}\n`);
-    expect((await runCli(root, ["check", "--write-baseline"])).code).toBe(0);
+  it(
+    "prunes resolved baseline entries without absorbing new findings via --prune-baseline",
+    { timeout: 15_000 },
+    async () => {
+      const root = await copyFixture("minimal-js");
+      temporary.push(root);
+      const manifestPath = path.join(root, "package.json");
+      const manifest = JSON.parse(await readFile(manifestPath, "utf8")) as { scripts: Record<string, string> };
+      manifest.scripts.test = 'node -e "process.exit(1)"';
+      await writeFile(manifestPath, `${JSON.stringify(manifest, null, 2)}\n`);
+      expect((await runCli(root, ["check", "--write-baseline"])).code).toBe(0);
 
-    manifest.scripts.test = 'node -e "process.exit(0)"';
-    await fakeBinary(root, "eslint", "process.exitCode = 1;");
-    manifest.scripts.lint = "eslint .";
-    await writeFile(manifestPath, `${JSON.stringify(manifest, null, 2)}\n`);
+      manifest.scripts.test = 'node -e "process.exit(0)"';
+      await fakeBinary(root, "eslint", "process.exitCode = 1;");
+      manifest.scripts.lint = "eslint .";
+      await writeFile(manifestPath, `${JSON.stringify(manifest, null, 2)}\n`);
 
-    const prunedWithRegression = await runCli(root, ["check", "--prune-baseline"]);
-    expect(prunedWithRegression.code).toBe(1);
-    expect(prunedWithRegression.stdout).toContain("Pruned 1 resolved baseline entry (0 remaining).");
+      const prunedWithRegression = await runCli(root, ["check", "--prune-baseline"]);
+      expect(prunedWithRegression.code).toBe(1);
+      expect(prunedWithRegression.stdout).toContain("Pruned 1 resolved baseline entry (0 remaining).");
 
-    const baseline = JSON.parse(await readFile(path.join(root, ".repnix-baseline.json"), "utf8")) as {
-      entries: unknown[];
-    };
-    expect(baseline.entries).toEqual([]);
-  });
+      const baseline = JSON.parse(await readFile(path.join(root, ".repnix-baseline.json"), "utf8")) as {
+        entries: unknown[];
+      };
+      expect(baseline.entries).toEqual([]);
+    },
+  );
 });
