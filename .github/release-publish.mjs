@@ -13,11 +13,9 @@ const changesetsOutput = process.env.CHANGESETS_OUTPUT;
 const githubRepository = process.env.GITHUB_REPOSITORY;
 const githubToken = process.env.GITHUB_TOKEN;
 
-if (!changesetsOutput || !githubRepository || !githubToken) {
-  throw new Error("CHANGESETS_OUTPUT, GITHUB_REPOSITORY, and GITHUB_TOKEN are required.");
-}
-
 async function reportGitHubRelease() {
+  if (!changesetsOutput || !githubRepository || !githubToken) return;
+
   const tag = `v${packageJson.version}`;
   const response = await fetch(
     `https://api.github.com/repos/${githubRepository}/releases/tags/${encodeURIComponent(tag)}`,
