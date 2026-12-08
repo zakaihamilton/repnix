@@ -1,3 +1,4 @@
+import { detectBiomeA11y } from "../biome-a11y.js";
 import { planJsxA11yInstall, planStylelintInstall } from "../plan-install.js";
 import {
   recommendAxePlaywright,
@@ -15,6 +16,20 @@ import { detectAxePlaywright, detectPlaywrightVisual, detectStorybookA11y, detec
 
 /** UI, accessibility, styling, visual regression, and performance providers. */
 export const UI_AND_A11Y_PROVIDERS: ProviderModule[] = [
+  {
+    id: "biome-a11y",
+    name: "Biome accessibility",
+    category: "accessibility",
+    runnable: true,
+    packages: ["@biomejs/biome"],
+    configPatterns: [/(^|\/)biome\.jsonc?$/],
+    scriptPattern: /(^|\s|&&|\|)biome(?:\s|$)/,
+    capabilities: { accessibilityRules: true },
+    deriveFromCategory: "lint",
+    detect: detectBiomeA11y,
+    description: "Checks JSX accessibility rules built into Biome.",
+    documentationUrl: "https://biomejs.dev/linter/rules/#accessibility",
+  },
   {
     id: "jsx-a11y",
     name: "eslint-plugin-jsx-a11y",

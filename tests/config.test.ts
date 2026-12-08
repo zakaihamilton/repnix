@@ -93,4 +93,54 @@ describe("configuration", () => {
       await rm(root, { recursive: true, force: true });
     }
   });
+
+  it("validates declarative customChecks and rejects duplicate ids or unknown categories", async () => {
+    const root = await mkdtemp(path.join(os.tmpdir(), "repnix-config-"));
+    try {
+      await writeFile(
+        path.join(root, "repnix.config.json"),
+        JSON.stringify({
+          customChecks: [
+            {
+              id: "stable-form-actions",
+              name: "Stable form actions",
+              category: "tests",
+              command: "node scripts/check.mjs",
+            },
+          ],
+        }),
+      );
+      const parsed = (await readConfig(root)).config;
+      expect(parsed.customChecks).toEqual([
+        {
+          id: "stable-form-actions",
+          name: "Stable form actions",
+          category: "tests",
+          command: "node scripts/check.mjs",
+          severity: "error",
+        },
+      ]);
+
+      await writeFile(
+        path.join(root, "repnix.config.json"),
+        JSON.stringify({
+          customChecks: [
+            { id: "dup", name: "One", category: "tests", command: "true" },
+            { id: "dup", name: "Two", category: "lint", command: "true" },
+          ],
+        }),
+      );
+      await expect(readConfig(root)).rejects.toThrow("Invalid repnix.config.json");
+
+      await writeFile(
+        path.join(root, "repnix.config.json"),
+        JSON.stringify({
+          customChecks: [{ id: "bad", name: "Bad", category: "unknown-cat", command: "true" }],
+        }),
+      );
+      await expect(readConfig(root)).rejects.toThrow("Invalid repnix.config.json");
+    } finally {
+      await rm(root, { recursive: true, force: true });
+    }
+  });
 });

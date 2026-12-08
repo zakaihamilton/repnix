@@ -53,12 +53,17 @@ describe("recommendation engine", () => {
     expect(model.recommendations.some((item) => item.provider === "eslint-boundaries")).toBe(false);
   });
 
-  it("credits Biome with both linting and formatting", async () => {
+  it("credits Biome with linting, formatting, and accessibility without recommending jsx-a11y", async () => {
     const context = await detectRepository(fixturePath("next-biome"));
     const { config } = await readConfig(context.root);
     const model = buildAuditModel(context, await detectAllProviders(context), config);
     expect(model.coverage.find((entry) => entry.category === "lint")?.status).toBe("covered");
     expect(model.coverage.find((entry) => entry.category === "format")?.status).toBe("covered");
+    expect(model.coverage.find((entry) => entry.category === "accessibility")).toMatchObject({
+      status: "covered",
+      providers: ["Biome accessibility"],
+    });
+    expect(model.recommendations.some((item) => item.provider === "jsx-a11y")).toBe(false);
   });
 
   it("recommends complementary package-health checks for typed npm libraries", async () => {

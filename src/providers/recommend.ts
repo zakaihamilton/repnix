@@ -141,7 +141,11 @@ export function recommendAttw(context: RepositoryContext, helpers?: RecommendHel
   };
 }
 
-export function recommendJsxA11y(context: RepositoryContext): ProviderRecommendation {
+export function recommendJsxA11y(
+  context: RepositoryContext,
+  helpers?: RecommendHelpers,
+): ProviderRecommendation | null {
+  if (helpers?.coverageStatus === "covered") return null;
   const hasJsx = context.scopes.some(
     (scope) =>
       scope.roles.includes("web-app") &&

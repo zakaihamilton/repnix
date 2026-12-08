@@ -14,7 +14,7 @@ RepNix separates repository health into categories so each capability has a clea
 | `security` — Dependency security                | Finds known vulnerabilities in dependencies.                                   | OSV-Scanner                                             |
 | `architecture` — Architecture boundaries        | Protects allowed relationships between modules.                                | dependency-cruiser, `eslint-plugin-boundaries`          |
 | `bundle` — Bundle regression                    | Protects shipped JavaScript size.                                              | Size Limit                                              |
-| `accessibility` — Accessibility                 | Checks whether user interfaces can be used by people with different abilities. | eslint-plugin-jsx-a11y                                  |
+| `accessibility` — Accessibility                 | Checks whether user interfaces can be used by people with different abilities. | Biome `a11y`, `eslint-plugin-jsx-a11y`                  |
 | `runtime-accessibility` — Runtime accessibility | Audits rendered pages and components for accessibility issues.                 | axe-core with Playwright, Storybook a11y, Lighthouse CI |
 | `visual-regression` — Visual regression         | Compares reviewed UI screenshots to catch unintended visual changes.           | Playwright Test                                         |
 | `interactions` — UI interaction tests           | Runs tests that exercise UI behavior through keyboard and pointer input.       | `@testing-library/user-event`                           |
@@ -37,7 +37,7 @@ RepNix detects and runs the safe commands your repository already uses for:
 - Formatting — Prettier, Oxfmt, or Biome.
 - Tests — Jest, Vitest, or a safe existing test script.
 - Test coverage — c8 or Stryker when a coverage or mutation command is configured.
-- Accessibility — active `eslint-plugin-jsx-a11y` rules in an ESLint configuration.
+- Accessibility — active Biome `a11y` rules or `eslint-plugin-jsx-a11y` rules in an ESLint configuration.
 - Runtime accessibility — active axe-core Playwright tests, Storybook accessibility tests, or a Lighthouse CI accessibility assertion.
 - Visual regression — active Playwright screenshot assertions run through a dedicated visual test script.
 - UI interaction tests — active Testing Library `user-event` tests run through a dedicated interaction test script.

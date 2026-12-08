@@ -250,6 +250,99 @@ export async function runRunnableCommand(
   return commandResult(runnable, result, context, normalize);
 }
 
+function customCheckErrorResult(
+  check: NonNullable<RepnixConfig["customChecks"]>[number],
+  message: string,
+  durationMs: number,
+): HealthResult {
+  return {
+    provider: `custom:${check.id}`,
+    name: check.name,
+    category: check.category,
+    ...(check.scope ? { scope: check.scope } : {}),
+    status: "error",
+    findings: [],
+    durationMs,
+    message,
+  };
+}
+
+export async function runCustomCheck(
+  check: NonNullable<RepnixConfig["customChecks"]>[number],
+  context: RepositoryContext,
+  logger: DiagnosticLogger,
+  timeoutMs?: number,
+): Promise<HealthResult> {
+  const provider = `custom:${check.id}`;
+  const scopeRoot = check.scope ? path.resolve(context.root, check.scope) : context.root;
+  const relativeScope = path.relative(context.root, scopeRoot);
+  if (relativeScope === ".." || relativeScope.startsWith(`..${path.sep}`) || path.isAbsolute(relativeScope)) {
+    return customCheckErrorResult(
+      check,
+      `Custom check '${check.id}' scope '${check.scope}' must stay inside the repository.`,
+      0,
+    );
+  }
+  const executable = process.platform === "win32" ? (process.env.ComSpec ?? "cmd.exe") : "/bin/sh";
+  const args = process.platform === "win32" ? ["/d", "/s", "/c", check.command] : ["-c", check.command];
+  const scopeBin = check.scope ? `${path.join(scopeRoot, "node_modules", ".bin")}${path.delimiter}` : "";
+  const env: NodeJS.ProcessEnv = {
+    ...HEALTH_OFFLINE_ENV,
+    CI: "1",
+    INIT_CWD: context.root,
+    PATH: `${scopeBin}${path.join(context.root, "node_modules", ".bin")}${path.delimiter}${process.env.PATH ?? ""}`,
+  };
+  const result = await runCommand(executable, args, {
+    cwd: scopeRoot,
+    logger,
+    env,
+    ...(timeoutMs === undefined ? {} : { timeoutMs }),
+  });
+  if (result.timedOut) {
+    return customCheckErrorResult(
+      check,
+      `${check.name} exceeded its ${timeoutMs ?? 300_000}ms command timeout.`,
+      result.durationMs,
+    );
+  }
+  if (result.spawnError) {
+    return customCheckErrorResult(check, `${check.name} could not start. ${result.spawnError}`, result.durationMs);
+  }
+  if (result.exitCode === 0) {
+    return {
+      provider,
+      name: check.name,
+      category: check.category,
+      ...(check.scope ? { scope: check.scope } : {}),
+      status: "pass",
+      findings: [],
+      durationMs: result.durationMs,
+    };
+  }
+  return {
+    provider,
+    name: check.name,
+    category: check.category,
+    ...(check.scope ? { scope: check.scope } : {}),
+    status: check.severity === "error" ? "fail" : "warn",
+    findings: [
+      createFinding({
+        provider,
+        category: check.category,
+        type: "custom-check-failure",
+        severity: check.severity,
+        scope: check.scope ?? ".",
+        message: `${check.name} failed (exit ${result.exitCode ?? "unknown"}).`,
+        metadata: {
+          command: check.command,
+          output: outputExcerpt(result),
+        },
+      }),
+    ],
+    durationMs: result.durationMs,
+  };
+}
+
 export interface DependentTask<T> {
   id: string;
   dependsOn?: string;
@@ -342,6 +435,7 @@ export async function runGenericProvider(
   descriptor: ProviderDescriptor,
   logger: DiagnosticLogger,
   timeoutMs?: number,
+  argsOverride?: string[],
 ): Promise<HealthResult> {
   if (!descriptor.command)
     return {
@@ -359,9 +453,10 @@ export async function runGenericProvider(
     descriptor.command.searchPath === true,
   );
   const args =
-    descriptor.id === "actionlint"
+    argsOverride ??
+    (descriptor.id === "actionlint"
       ? [...context.files].filter((file) => /^\.github\/workflows\/.*\.ya?ml$/.test(file))
-      : descriptor.command.args;
+      : descriptor.command.args);
   const runnable: RunnableCommand = {
     provider: descriptor.id,
     name: descriptor.name,

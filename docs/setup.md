@@ -37,7 +37,7 @@ After the initial installation, `audit` reads only local project files. RepNix d
 - Before confirmation, RepNix shows the packages, scripts, configuration files, and optional CI changes it plans to apply. Existing files are preserved and conflicts are shown for review.
 - Some recommendations need preparation outside RepNix: OSV-Scanner, Gitleaks, and actionlint need their binaries available; architecture checks need module-boundary rules; bundle and Lighthouse checks need explicit artifacts, budgets, or URLs; and Stryker needs test-specific configuration.
 
-If the terminal is too small or does not support the full-screen dashboard, RepNix falls back to sequential prompts. Non-interactive environments can use `repnix setup --plan --format json` for a read-only plan.
+If the terminal is too small or does not support the full-screen dashboard, RepNix falls back to sequential prompts. Non-interactive environments can use `repnix setup --plan --format json` for a read-only plan, apply a saved plan with `repnix setup --apply-plan <file> --yes`, or run `repnix sync` (`--ci`, `--dry-run`, `--format json`) to apply recommended baseline guardrails automatically when there are no conflicts.
 
 When you run setup from a local Git checkout of an unreleased RepNix build, it installs that checkout with a local `file:` dependency instead of trying to fetch the unreleased version from npm. Published RepNix installations continue to use the version from the npm registry.
 

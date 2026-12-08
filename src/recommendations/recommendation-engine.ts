@@ -112,14 +112,17 @@ function coverageFor(
       });
     }
   }
-  const missingCapabilities = required.filter((capability) => !active.has(capability));
+  const customChecksForCategory = (config.customChecks ?? []).filter((check) => check.category === category);
+  const missingCapabilities =
+    customChecksForCategory.length > 0 ? [] : required.filter((capability) => !active.has(capability));
   const check = QUALITY_SCRIPT_CHECKS.find((entry) => entry.category === category);
   if (check && context.isMonorepo) {
     const scopeCoverage: ScopeCoverage[] = applicability.scopes.map((scope) => {
       const repositoryScope = context.scopes.find((entry) => entry.path === scope);
       const scripts = repositoryScope?.packageJson.scripts ?? {};
       const script = safeScriptFrom(scripts, check.names, check.kind);
-      const capabilities = script ? required : scope === "." ? [...active] : [];
+      const matchingCustom = customChecksForCategory.filter((entry) => (entry.scope ?? ".") === scope);
+      const capabilities = script || matchingCustom.length > 0 ? required : scope === "." ? [...active] : [];
       const scopeMissing = required.filter((capability) => !capabilities.includes(capability));
       // Root inventories include workspace files. An otherwise empty container
       // does not need a duplicate command when its workspaces have their own checks.
@@ -141,11 +144,10 @@ function coverageFor(
                 : capabilities.length > 0
                   ? "partial"
                   : "missing",
-        providers: script
-          ? [scope === "." ? `script:${script}` : `${scope} ${script}`]
-          : scope === "."
-            ? providers
-            : [],
+        providers: [
+          ...(script ? [scope === "." ? `script:${script}` : `${scope} ${script}`] : scope === "." ? providers : []),
+          ...matchingCustom.map((entry) => entry.name),
+        ],
         capabilities,
         missingCapabilities: scopeMissing,
       };
@@ -170,11 +172,12 @@ function coverageFor(
       scopeCoverage,
     };
   }
+  const coveredProviders = [...new Set([...providers, ...customChecksForCategory.map((entry) => entry.name)])];
   return {
     category,
     status: missingCapabilities.length === 0 ? "covered" : active.size > 0 ? "partial" : "missing",
-    providers,
-    capabilities: [...active],
+    providers: coveredProviders,
+    capabilities: customChecksForCategory.length > 0 ? required : [...active],
     missingCapabilities,
     scopes: enabledScopes,
     evidence: applicability.evidence,

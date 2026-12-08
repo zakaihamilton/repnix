@@ -2,7 +2,7 @@ import { mkdtemp, readFile, rm, writeFile } from "node:fs/promises";
 import os from "node:os";
 import path from "node:path";
 import { afterEach, describe, expect, it } from "vitest";
-import { enableBaselineConfig, writeBaseline } from "../src/config/baseline.js";
+import { enableBaselineConfig, pruneBaseline, readBaseline, writeBaseline } from "../src/config/baseline.js";
 import type { HealthRun } from "../src/core/types.js";
 
 const temporary: string[] = [];
@@ -126,5 +126,80 @@ describe("baseline file writes", () => {
     expect(config).not.toContain('\n\t"baseline"');
     expect(config.endsWith("\n")).toBe(true);
     expect(JSON.parse(config)).toMatchObject({ schemaVersion: 1, baseline: { failOn: "new" } });
+  });
+
+  it("prunes resolved baseline entries without absorbing new findings", async () => {
+    const root = await mkdtemp(path.join(os.tmpdir(), "repnix-baseline-"));
+    temporary.push(root);
+    const existing = {
+      schemaVersion: 1 as const,
+      generatedAt: "2026-08-27T00:00:00.000Z",
+      entries: [
+        {
+          fingerprint: "finding-fingerprint",
+          provider: "test-script",
+          category: "tests" as const,
+          type: "test-failure",
+        },
+        {
+          fingerprint: "resolved-fingerprint",
+          provider: "knip",
+          category: "dead-code" as const,
+          type: "unused-file",
+        },
+      ],
+    };
+    await writeFile(path.join(root, ".repnix-baseline.json"), `${JSON.stringify(existing, null, 2)}\n`);
+
+    const run = healthRun();
+    run.results[0]!.findings.push({
+      id: "new-id",
+      fingerprint: "new-fingerprint",
+      type: "test-failure",
+      provider: "test-script",
+      category: "tests",
+      severity: "error",
+      message: "New failure",
+    });
+
+    const summary = await pruneBaseline(root, ".repnix-baseline.json", existing, run);
+    expect(summary).toEqual({ removed: 1, remaining: 1 });
+    const updated = await readBaseline(root, ".repnix-baseline.json");
+    expect(updated.entries.map((entry) => entry.fingerprint)).toEqual(["finding-fingerprint"]);
+  });
+
+  it("preserves other categories when pruning a single category", async () => {
+    const root = await mkdtemp(path.join(os.tmpdir(), "repnix-baseline-"));
+    temporary.push(root);
+    const existing = {
+      schemaVersion: 1 as const,
+      generatedAt: "2026-08-27T00:00:00.000Z",
+      entries: [
+        {
+          fingerprint: "dead-code-fp",
+          provider: "knip",
+          category: "dead-code" as const,
+          type: "unused-file",
+        },
+        {
+          fingerprint: "resolved-test-fp",
+          provider: "test-script",
+          category: "tests" as const,
+          type: "test-failure",
+        },
+      ],
+    };
+    await writeFile(path.join(root, ".repnix-baseline.json"), `${JSON.stringify(existing, null, 2)}\n`);
+
+    const cleanTestsRun = healthRun();
+    cleanTestsRun.results = [
+      { provider: "test-script", name: "Tests", category: "tests", status: "pass", findings: [], durationMs: 5 },
+    ];
+    cleanTestsRun.summary = { ...cleanTestsRun.summary, status: "healthy", findings: 0, newFindings: 0, exitCode: 0 };
+
+    const summary = await pruneBaseline(root, ".repnix-baseline.json", existing, cleanTestsRun, "tests");
+    expect(summary).toEqual({ removed: 1, remaining: 1 });
+    const updated = await readBaseline(root, ".repnix-baseline.json");
+    expect(updated.entries.map((entry) => entry.fingerprint)).toEqual(["dead-code-fp"]);
   });
 });

@@ -12,6 +12,7 @@ import { categorySelected, planHealthTasks } from "./health/task-planner.js";
 export interface RunHealthOptions {
   category?: HealthCategory;
   categories?: readonly HealthCategory[];
+  changedFiles?: readonly string[];
   verbose?: boolean;
   quiet?: boolean;
   logLevel?: "silent" | "error" | "warn" | "info" | "debug";
@@ -190,9 +191,22 @@ export async function runHealth(
       });
     }
   }
+  if (options.changedFiles !== undefined && options.changedFiles.length === 0) {
+    results.push({
+      provider: "repnix",
+      name: "Changed files",
+      category: options.category ?? options.categories?.[0] ?? "lint",
+      status: "pass",
+      findings: [],
+      durationMs: 0,
+      message: "No changed files detected.",
+    });
+    return finalizeResults(results, audit, config, options, logger);
+  }
   const tasks = await planHealthTasks(audit, config, {
     ...(options.category ? { category: options.category } : {}),
     ...(options.categories ? { categories: options.categories } : {}),
+    ...(options.changedFiles ? { changedFiles: options.changedFiles } : {}),
     timeoutMs,
     logger,
   });

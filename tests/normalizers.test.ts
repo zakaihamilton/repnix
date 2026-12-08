@@ -25,14 +25,32 @@ describe("provider normalizers", () => {
     expect(new Set(findings.map((item) => item.id)).size).toBe(findings.length);
   });
 
-  it("normalizes jscpd clone pairs", () => {
-    const findings = normalizeJscpd({
+  it("normalizes jscpd clone pairs with move-tolerant fingerprints", () => {
+    const first = normalizeJscpd({
       duplicates: [
-        { lines: 27, firstFile: { name: "src/a.ts", start: 2 }, secondFile: { name: "src/b.ts", start: 8 } },
+        {
+          lines: 27,
+          tokens: 120,
+          fragment: "const  alpha = 1;\nreturn alpha;",
+          firstFile: { name: "src/a.ts", start: 2 },
+          secondFile: { name: "src/b.ts", start: 8 },
+        },
       ],
     });
-    expect(findings[0]).toMatchObject({ type: "duplication", severity: "warning", file: "src/a.ts", line: 2 });
-    expect(findings[0]?.metadata).toMatchObject({ files: ["src/a.ts", "src/b.ts"], lines: 27 });
+    const moved = normalizeJscpd({
+      duplicates: [
+        {
+          lines: 27,
+          tokens: 120,
+          fragment: "const alpha = 1; return alpha;",
+          firstFile: { name: "src/b.ts", start: 40 },
+          secondFile: { name: "src/a.ts", start: 99 },
+        },
+      ],
+    });
+    expect(first[0]).toMatchObject({ type: "duplication", severity: "warning", file: "src/a.ts", line: 2 });
+    expect(first[0]?.metadata).toMatchObject({ files: ["src/a.ts", "src/b.ts"], lines: 27 });
+    expect(first[0]?.fingerprint).toBe(moved[0]?.fingerprint);
   });
 
   it("rejects malformed provider reports", () => {

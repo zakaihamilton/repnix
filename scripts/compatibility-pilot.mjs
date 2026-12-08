@@ -54,7 +54,6 @@ const pilots = [
       "knip",
       "osv-scanner",
       "size-limit",
-      "jsx-a11y",
       "gitleaks",
       "license-checker",
       "axe-playwright",
