@@ -33,10 +33,7 @@ async function reportGitHubRelease() {
     throw new Error(`Failed to check GitHub release ${tag}: HTTP ${response.status}`);
   }
 
-  await appendFile(
-    changesetsOutput,
-    `${JSON.stringify({ type: "git-tag", tag, packageName: packageJson.name })}\n`,
-  );
+  await appendFile(changesetsOutput, `${JSON.stringify({ type: "git-tag", tag, packageName: packageJson.name })}\n`);
 }
 
 let alreadyPublished = false;
