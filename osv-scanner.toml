@@ -1,4 +1,4 @@
 [[IgnoredVulns]]
 id = "GHSA-c6wh-w8c3-cv3g"
-ignore_until = 2027-06-08
+ignoreUntil = 2027-06-08
 reason = "False positive on legacy glob@7.2.3 transitive devDependency of license-checker (glob@7 has no path-scurry/src/ignore.ts; glob@13/14 is overridden to >=14.0.6)."
