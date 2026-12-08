@@ -1,3 +1,5 @@
+import { existsSync } from "node:fs";
+import path from "node:path";
 import { categoryModeFor, type RepnixConfig } from "../../config/repo-health-config.js";
 import type { HealthCategory } from "../../core/health-category.js";
 import type { HealthResult } from "../../core/types.js";
@@ -5,8 +7,15 @@ import type { AuditModel } from "../../recommendations/recommendation-engine.js"
 import type { DiagnosticLogger } from "../../cli/options.js";
 import { BUILTIN_PROVIDERS } from "../../providers/registry.js";
 import type { ProviderModule } from "../../providers/sdk.js";
+import { affectedWorkspaceScopes } from "../../repository/changed-files.js";
 import { basicCommands } from "./basic-commands.js";
-import { runGenericProvider, runProviderModule, runRunnableCommand, type RunnableCommand } from "./task-executor.js";
+import {
+  runCustomCheck,
+  runGenericProvider,
+  runProviderModule,
+  runRunnableCommand,
+  type RunnableCommand,
+} from "./task-executor.js";
 
 export interface HealthTask {
   id: string;
@@ -21,8 +30,42 @@ export interface HealthTask {
 export interface TaskPlannerOptions {
   category?: HealthCategory;
   categories?: readonly HealthCategory[];
+  changedFiles?: readonly string[];
   timeoutMs: number;
   logger: DiagnosticLogger;
+}
+
+const FILE_SCOPED_EXTENSIONS: Record<string, RegExp> = {
+  biome: /\.(?:[cm]?[jt]sx?|jsonc?|css)$/i,
+  "biome-format": /\.(?:[cm]?[jt]sx?|jsonc?|css)$/i,
+  eslint: /\.[cm]?[jt]sx?$/i,
+  oxlint: /\.[cm]?[jt]sx?$/i,
+  prettier: /\.(?:[cm]?[jt]sx?|jsonc?|css|scss|less|md|mdx|ya?ml|html)$/i,
+  oxfmt: /\.(?:[cm]?[jt]sx?|jsonc?|css|md|mdx|ya?ml|html)$/i,
+  stylelint: /\.(?:css|pcss|postcss)$/i,
+};
+
+function matchingChangedFiles(provider: string, root: string, changedFiles: readonly string[]): string[] | undefined {
+  const pattern = FILE_SCOPED_EXTENSIONS[provider];
+  if (!pattern) return undefined;
+  return changedFiles.filter((file) => pattern.test(file) && existsSync(path.join(root, file)));
+}
+
+function narrowRunnableCommand(
+  command: RunnableCommand,
+  root: string,
+  changedFiles: readonly string[],
+): RunnableCommand | null {
+  const files = matchingChangedFiles(command.provider, root, changedFiles);
+  if (files === undefined) return command;
+  if (files.length === 0) return null;
+  if (command.args.includes(".")) {
+    return {
+      ...command,
+      args: [...command.args.filter((arg) => arg !== "."), ...files],
+    };
+  }
+  return command;
 }
 
 export function categorySelected(
@@ -130,13 +173,19 @@ function scheduleProvider(
     return;
   }
   if (descriptor.command) {
+    let argsOverride: string[] | undefined;
+    if (options.changedFiles !== undefined && descriptor.id === "stylelint") {
+      const files = matchingChangedFiles(descriptor.id, audit.context.root, options.changedFiles);
+      if (files && files.length === 0) return;
+      if (files) argsOverride = ["--formatter", "json", ...files];
+    }
     add({
       id: descriptor.id,
       provider: descriptor.id,
       name: descriptor.name,
       category: descriptor.category,
       ...(dependsOn ? { dependsOn } : {}),
-      run: () => runGenericProvider(audit.context, descriptor, options.logger, options.timeoutMs),
+      run: () => runGenericProvider(audit.context, descriptor, options.logger, options.timeoutMs, argsOverride),
     });
     return;
   }
@@ -157,15 +206,40 @@ export async function planHealthTasks(
     tasks.push(task);
   };
   const providers = audit.registry?.providers ?? BUILTIN_PROVIDERS;
+  const affectedScopes =
+    options.changedFiles !== undefined ? affectedWorkspaceScopes(options.changedFiles, context.scopes) : undefined;
   for (const command of await basicCommands(context, detections, options.timeoutMs, providers)) {
     if (
-      categorySelected(command.category, options) &&
-      enabledCategory(audit, config, command.category, command.scope ?? ".")
-    )
-      add(commandTask(command, audit, options));
+      !categorySelected(command.category, options) ||
+      !enabledCategory(audit, config, command.category, command.scope ?? ".")
+    ) {
+      continue;
+    }
+    if (affectedScopes && command.scope && command.scope !== "." && !affectedScopes.has(command.scope)) {
+      continue;
+    }
+    const narrowed =
+      options.changedFiles !== undefined ? narrowRunnableCommand(command, context.root, options.changedFiles) : command;
+    if (narrowed) add(commandTask(narrowed, audit, options));
   }
   for (const descriptor of providers) {
     scheduleProvider(descriptor, audit, config, options, tasks, add);
+  }
+  for (const check of config.customChecks ?? []) {
+    if (
+      !categorySelected(check.category, options) ||
+      !enabledCategory(audit, config, check.category, check.scope ?? ".")
+    )
+      continue;
+    if (affectedScopes && check.scope && check.scope !== "." && !affectedScopes.has(check.scope)) continue;
+    add({
+      id: `custom:${check.id}`,
+      provider: `custom:${check.id}`,
+      name: check.name,
+      category: check.category,
+      ...(check.scope ? { scope: check.scope } : {}),
+      run: () => runCustomCheck(check, audit.context, options.logger, options.timeoutMs),
+    });
   }
   return tasks;
 }

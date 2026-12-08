@@ -246,4 +246,29 @@ describe("repository detection", () => {
     monorepo.installedPackageOrigins.set("syncpack", ["package.json"]);
     expect((await detectAllProviders(monorepo)).get("syncpack")?.activeCapabilities.workspaceConsistency).toBe(true);
   });
+
+  it("detects Biome built-in accessibility rules unless disabled", async () => {
+    const root = await copyFixture("next-biome");
+    temporary.push(root);
+    let providers = await detectAllProviders(await detectRepository(root));
+    expect(providers.get("biome-a11y")?.activeCapabilities.accessibilityRules).toBe(true);
+
+    await writeFile(
+      path.join(root, "biome.json"),
+      JSON.stringify({ linter: { enabled: true, rules: { recommended: true, a11y: "off" } } }),
+    );
+    providers = await detectAllProviders(await detectRepository(root));
+    expect(providers.get("biome-a11y")?.activeCapabilities.accessibilityRules).toBeUndefined();
+
+    await writeFile(
+      path.join(root, "biome.json"),
+      JSON.stringify({ linter: { enabled: true, rules: { recommended: false, a11y: { useButtonType: "error" } } } }),
+    );
+    providers = await detectAllProviders(await detectRepository(root));
+    expect(providers.get("biome-a11y")?.activeCapabilities.accessibilityRules).toBe(true);
+
+    await writeFile(path.join(root, "biome.json"), JSON.stringify({ linter: { enabled: false } }));
+    providers = await detectAllProviders(await detectRepository(root));
+    expect(providers.get("biome-a11y")?.activeCapabilities.accessibilityRules).toBeUndefined();
+  });
 });

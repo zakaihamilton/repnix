@@ -1,3 +1,4 @@
+import { createHash } from "node:crypto";
 import { createFinding } from "../../core/finding.js";
 import type { FindingSeverity, HealthFinding } from "../../core/types.js";
 
@@ -71,7 +72,17 @@ export function normalizeJscpd(report: unknown): HealthFinding[] {
     const firstName = typeof first.name === "string" ? first.name : "unknown";
     const secondName = typeof second.name === "string" ? second.name : "unknown";
     const lines = typeof item.lines === "number" ? item.lines : 0;
+    const [fileA, fileB] = [firstName, secondName].sort();
+    const normalizedContent =
+      typeof item.fragment === "string" && item.fragment.trim().length > 0
+        ? item.fragment.replace(/\s+/g, " ").trim()
+        : `${lines}:${typeof item.tokens === "number" ? item.tokens : ""}`;
+    const fingerprint = createHash("sha256")
+      .update(["jscpd", "duplication", fileA, fileB, normalizedContent].join("\u0000"))
+      .digest("hex")
+      .slice(0, 24);
     return createFinding({
+      fingerprint,
       provider: "jscpd",
       category: "duplication",
       type: "duplication",

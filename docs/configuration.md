@@ -46,7 +46,16 @@ Configuration is optional. Add `repnix.config.json` when your team wants to make
       "maxCls": 0.1,
       "maxTbtMs": 300
     }
-  }
+  },
+  "customChecks": [
+    {
+      "id": "stable-form-actions",
+      "name": "Stable form actions",
+      "category": "tests",
+      "command": "node scripts/check-stable-form-actions.mjs",
+      "severity": "error"
+    }
+  ]
 }
 ```
 
@@ -60,7 +69,7 @@ Severity thresholds are `info`, `warning`, and `error`. A finding at or above th
 
 Policies are optional and provider-aware. License `allow` and `deny` lists are enforced by license-checker; coverage thresholds are used when RepNix runs c8 around the configured test command. Performance values document the budgets expected by a configured Lighthouse CI provider; RepNix does not invent a URL or build command.
 
-Use `required` for coverage that must exist and `off` for categories that do not apply to your repository. Providers are selected exclusively from Repnix's built-in registry.
+Use `required` for coverage that must exist and `off` for categories that do not apply to your repository. Built-in providers come from RepNix's built-in registry, and optional `customChecks` entries let you run repository-specific scripts (`id`, `name`, `category`, `command`, optional `severity` and `scope`) inside the unified check report, baseline, and SARIF/GitHub outputs.
 
 Scope roles normally come from repository evidence such as `package.json#bin`, publishable exports, framework configuration, source layout, and scripts. Add a scope override only when the repository intentionally differs from those signals.
 
@@ -75,6 +84,12 @@ npx repnix check --write-baseline
 ```
 
 This writes `.repnix-baseline.json` and enables it in `repnix.config.json`. Findings are then classified as `new`, `existing`, or `resolved`, and only new findings fail by default. Provider errors and missing required coverage can never be hidden by a baseline. Ordinary checks never rewrite the file.
+
+To remove resolved findings without absorbing new regressions, run:
+
+```bash
+npx repnix check --prune-baseline
+```
 
 ## Exit codes and machine-readable output
 
