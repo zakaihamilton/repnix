@@ -12,9 +12,10 @@ const packageVersion = `${packageJson.name}@${packageJson.version}`;
 const changesetsOutput = process.env.CHANGESETS_OUTPUT;
 const githubRepository = process.env.GITHUB_REPOSITORY;
 const githubToken = process.env.GITHUB_TOKEN;
+const isDirectExecution = process.argv[1] != null && path.resolve(process.argv[1]) === fileURLToPath(import.meta.url);
 
 async function reportGitHubRelease() {
-  if (!changesetsOutput || !githubRepository || !githubToken) return;
+  if (!isDirectExecution || !changesetsOutput || !githubRepository || !githubToken) return;
 
   const tag = `v${packageJson.version}`;
   const response = await fetch(
@@ -36,13 +37,32 @@ async function reportGitHubRelease() {
   await appendFile(changesetsOutput, `${JSON.stringify({ type: "git-tag", tag, packageName: packageJson.name })}\n`);
 }
 
+function isPublishedVersion(stdout) {
+  const output = stdout.trim();
+  let parsed;
+
+  try {
+    parsed = JSON.parse(output);
+  } catch (error) {
+    if (output === packageJson.version) return true;
+    throw error;
+  }
+
+  const versions = Array.isArray(parsed) ? parsed : [parsed];
+  return versions.some(
+    (version) =>
+      version === packageJson.version ||
+      (typeof version === "object" && version !== null && version.version === packageJson.version),
+  );
+}
+
 let alreadyPublished = false;
 try {
   const { stdout } = await execFileAsync("npm", ["view", packageVersion, "version", "--json"], {
     cwd: projectRoot,
     env: process.env,
   });
-  alreadyPublished = JSON.parse(stdout) === packageJson.version;
+  alreadyPublished = isPublishedVersion(stdout);
 } catch (error) {
   const output = `${error.stdout ?? ""}\n${error.stderr ?? ""}`;
   if (!/\b(?:E404|404|not found|is not in this registry)\b/i.test(output)) throw error;
