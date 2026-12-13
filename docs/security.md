@@ -15,6 +15,6 @@ Debug provider output is buffered until the command completes and omitted if the
 
 `audit` and `check` do not make RepNix network requests, but configured repository scripts and provider binaries are executable code and may have their own side effects or network behavior. Security and package-health providers use local/offline execution paths where supported.
 
-OSV-Scanner must be installed separately with its local vulnerability database prepared before security coverage can be required. Package-health checks analyze a local packed artifact and do not fetch registry data.
+OSV-Scanner must be installed separately with its local vulnerability database prepared before dependency vulnerability coverage can be required. Trivy and Semgrep may need their local databases or rulesets prepared separately. Package-health checks analyze a local packed artifact and do not fetch registry data.
 
 The CI workflow provisions pinned standalone binaries for OSV-Scanner, Gitleaks, and actionlint before running the unified health command. Local checks report a missing binary as an actionable execution error rather than silently treating the category as covered.
