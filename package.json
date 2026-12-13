@@ -43,7 +43,7 @@
     "typecheck": "tsc --noEmit",
     "test": "vitest",
     "test:run": "vitest run",
-    "release:version": "pnpm changeset version && pnpm version:sync && pnpm install --lockfile-only && node scripts/release-check.mjs",
+    "release:version": "pnpm changeset version && pnpm exec biome format --write --no-errors-on-unmatched CHANGELOG.md && pnpm version:sync && pnpm install --lockfile-only && node scripts/release-check.mjs",
     "version:sync": "node scripts/sync-version.mjs",
     "format": "prettier --write .",
     "health": "node dist/cli.js check",

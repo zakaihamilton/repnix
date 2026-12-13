@@ -11,7 +11,7 @@
   "changedFilePatterns": [
     "**"
   ],
-  "format": "prettier",
+  "format": false,
   "privatePackages": {
     "version": false,
     "tag": false
