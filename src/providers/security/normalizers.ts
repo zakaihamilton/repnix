@@ -1,5 +1,7 @@
 import { createFinding } from "../../core/finding.js";
 import type { FindingSeverity, HealthFinding } from "../../core/types.js";
+import path from "node:path";
+import { fileURLToPath } from "node:url";
 
 type RecordValue = Record<string, unknown>;
 
@@ -66,6 +68,77 @@ export function normalizeSemgrep(input: { output: string }): HealthFinding[] {
     const extra = object(item.extra) ?? {};
     return finding("Semgrep", { ...item, severity: extra.severity, message: extra.message });
   });
+}
+
+/** Convert CodeQL SARIF findings into stable, repository-relative health findings. */
+export function normalizeCodeQL(input: { output: string; root: string }): HealthFinding[] {
+  const report = object(JSON.parse(input.output));
+  if (!report || !Array.isArray(report.runs)) throw new Error("CodeQL SARIF report has an unsupported shape.");
+  const findings: HealthFinding[] = [];
+  for (const runValue of report.runs) {
+    const run = object(runValue) ?? {};
+    const tool = object(run.tool) ?? {};
+    const driver = object(tool.driver) ?? {};
+    const rules = new Map(
+      list(driver.rules).flatMap((value) => {
+        const rule = object(value);
+        const id = rule?.id;
+        return typeof id === "string" ? [[id, rule] as const] : [];
+      }),
+    );
+    for (const resultValue of list(run.results)) {
+      const result = object(resultValue) ?? {};
+      const ruleId = typeof result.ruleId === "string" ? result.ruleId : "codeql";
+      const rule = rules.get(ruleId) ?? {};
+      const properties = object(rule.properties) ?? {};
+      const location = object(list(result.locations)[0]) ?? {};
+      const physical = object(location.physicalLocation) ?? {};
+      const artifact = object(physical.artifactLocation) ?? {};
+      const region = object(physical.region) ?? {};
+      const uri = typeof artifact.uri === "string" ? artifact.uri : undefined;
+      const resolvedUri = uri?.startsWith("file://") ? fileURLToPath(uri) : uri;
+      const file = resolvedUri
+        ? path.isAbsolute(resolvedUri)
+          ? path.relative(input.root, resolvedUri)
+          : decodeURIComponent(resolvedUri)
+        : undefined;
+      const message = object(result.message) ?? {};
+      const text = typeof message.text === "string" ? message.text : ruleId;
+      const level = typeof result.level === "string" ? result.level.toLowerCase() : "warning";
+      const securitySeverity = Number(properties["security-severity"]);
+      const severity: FindingSeverity =
+        level === "error" || securitySeverity >= 7
+          ? "error"
+          : level === "note" || (Number.isFinite(securitySeverity) && securitySeverity < 4)
+            ? "info"
+            : "warning";
+      const title = typeof properties.name === "string" ? properties.name : ruleId;
+      findings.push(
+        createFinding({
+          provider: "CodeQL",
+          category: "code-security",
+          type: "code-security-issue",
+          ruleId,
+          title,
+          severity,
+          message: text,
+          ...(file ? { file } : {}),
+          ...(typeof region.startLine === "number" ? { line: region.startLine } : {}),
+          ...(typeof properties.helpUri === "string"
+            ? { documentationUrl: properties.helpUri }
+            : typeof rule.helpUri === "string"
+              ? { documentationUrl: rule.helpUri }
+              : {}),
+          metadata: {
+            rule: ruleId,
+            ...(typeof properties.precision === "string" ? { precision: properties.precision } : {}),
+            ...(Number.isFinite(securitySeverity) ? { securitySeverity } : {}),
+          },
+        }),
+      );
+    }
+  }
+  return findings;
 }
 
 export function normalizeCheckov(input: { output: string }): HealthFinding[] {

@@ -7,7 +7,7 @@ const NON_TEST_QUALITY_SIGNAL =
 const MUTATING_SCRIPT_SIGNAL =
   /(?:^|[;&|]|\s)(?:rm|mv|cp|mkdir|touch|chmod|chown|git|curl|wget)(?:\s|$)|(?:npm|pnpm|yarn|bun)\s+(?:install|ci|add|remove|uninstall|update|publish|exec\s+--\s+(?:npm|pnpm|yarn|bun))(?:\s|$)|\b(?:prepack|prepare|postinstall|deploy)\b/i;
 const QUALITY_SCRIPT_SIGNAL =
-  /(?:^|[\s;&|])(?:tsc|eslint|oxlint|biome|prettier|oxfmt|stylelint|knip|jscpd|depcruise|dependency-cruiser|publint|attw|size-limit|syncpack|markdownlint(?:-cli2)?|license-checker|actionlint|lhci|changeset|stryker|gitleaks|c8)(?:\s|$)|release-check\.mjs|(?:npm|pnpm|yarn|bun)\s+(?:run\s+)?(?:build|check|format|prettier|lint|typecheck|type-check|test|size|bundle|coverage|licenses|docs|documentation|release|performance|styles|health)(?::[\w.-]+)?(?:\s|$)/i;
+  /(?:^|[\s;&|])(?:tsc|eslint|oxlint|biome|prettier|oxfmt|stylelint|knip|jscpd|depcruise|dependency-cruiser|publint|attw|api-extractor|size-limit|syncpack|markdownlint(?:-cli2)?|license-checker|actionlint|lhci|changeset|stryker|gitleaks|c8)(?:\s|$)|release-check\.mjs|(?:npm|pnpm|yarn|bun)\s+(?:run\s+)?(?:build|check|format|prettier|lint|typecheck|type-check|test|size|bundle|coverage|licenses|docs|documentation|release|performance|styles|health)(?::[\w.-]+)?(?:\s|$)/i;
 
 /** Returns command variants with package-manager wrappers removed. */
 export function scriptCommandVariants(command: string): string[] {

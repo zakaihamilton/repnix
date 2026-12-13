@@ -1,5 +1,6 @@
 import {
   recommendDependencyCruiser,
+  recommendCodeQL,
   recommendEslintBoundaries,
   recommendGitleaks,
   recommendJscpd,
@@ -7,8 +8,9 @@ import {
   recommendLicenseChecker,
   recommendOsv,
 } from "../recommend.js";
-import { normalizeCheckov, normalizeSemgrep, normalizeTrivy, normalizeZizmor } from "../security/normalizers.js";
+import { normalizeCheckov, normalizeSemgrep, normalizeTrivy } from "../security/normalizers.js";
 import type { ProviderModule } from "../sdk.js";
+import { detectCodeQL } from "../codeql.js";
 
 const quoteScriptArg = (value: string) => (/\s/.test(value) ? `"${value.replaceAll('"', '\\"')}"` : value);
 
@@ -95,6 +97,26 @@ export const ANALYSIS_AND_SECURITY_PROVIDERS: ProviderModule[] = [
     description: "Finds security issues in source code using configured Semgrep rules.",
     documentationUrl: "https://semgrep.dev/docs/",
     recommendOrder: 32,
+  },
+  {
+    id: "codeql",
+    name: "CodeQL",
+    category: "code-security",
+    packages: [],
+    configPatterns: [],
+    scriptPattern: /$^/,
+    capabilities: { codeSecurity: true },
+    binary: "codeql",
+    searchPath: true,
+    zeroConfig: true,
+    runnable: true,
+    detect: detectCodeQL,
+    description: "Finds security vulnerabilities in JavaScript and TypeScript source code.",
+    documentationUrl: "https://codeql.github.com/docs/codeql-language-guides/codeql-for-javascript/",
+    nextStep:
+      "Install the CodeQL CLI; RepNix creates a temporary JavaScript/TypeScript database and runs the bundled default queries.",
+    recommendOrder: 33,
+    recommend: recommendCodeQL,
   },
   {
     id: "checkov",
