@@ -73,7 +73,7 @@ export const CATEGORY_DESCRIPTIONS: Record<HealthCategory, string> = {
   coverage: "Measures whether tests exercise enough of the code and behavior that matter.",
   "dead-code": "Finds files, exports, and dependencies that nothing in the project uses.",
   duplication: "Finds repeated code that can drift apart when one copy changes.",
-  security: "Checks third-party dependencies for publicly known security vulnerabilities.",
+  security: "Checks dependencies, source code, and repository configuration for security issues.",
   architecture: "Checks whether modules depend on the parts of the application they are allowed to use.",
   bundle: "Checks that shipped JavaScript stays within a deliberate size budget.",
   accessibility: "Checks whether user interfaces can be used by people with different abilities.",

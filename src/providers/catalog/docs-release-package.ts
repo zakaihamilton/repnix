@@ -1,6 +1,7 @@
 import { MARKDOWNLINT_CLI_ARGS, markdownlintScriptCommand } from "../markdownlint/command.js";
 import { normalizeMarkdownlintResult } from "../markdownlint/normalizer.js";
 import { planChangesetsInstall } from "../plan-install.js";
+import { normalizeZizmor } from "../security/normalizers.js";
 import {
   recommendActionlint,
   recommendAttw,
@@ -126,6 +127,23 @@ export const DOCS_RELEASE_PACKAGE_PROVIDERS: ProviderModule[] = [
     nextStep: "Next step: install actionlint or add it to the CI image.",
     recommendOrder: 180,
     recommend: recommendActionlint,
+  },
+  {
+    id: "zizmor",
+    name: "zizmor",
+    category: "ci",
+    packages: [],
+    configPatterns: [/(^|\/)\.github\/workflows\/[^/]+\.ya?ml$/i],
+    scriptPattern: /(^|\s|&&|\|)zizmor(?:\s|$)/,
+    capabilities: { ciWorkflow: true },
+    binary: "zizmor",
+    searchPath: true,
+    command: { binary: "zizmor", args: ["--format", "json", ".github/workflows"], searchPath: true },
+    normalize: normalizeZizmor,
+    zeroConfig: true,
+    description: "Finds security issues in GitHub Actions and other CI configuration.",
+    documentationUrl: "https://docs.zizmor.sh/",
+    recommendOrder: 181,
   },
   {
     id: "publint",
