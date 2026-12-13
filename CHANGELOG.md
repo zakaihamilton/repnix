@@ -4,12 +4,17 @@
 
 - Buffer debug provider output until completion to improve credential redaction; omit output that exceeds the limit.
 
+## 1.3.0
+
+### Minor Changes
+
+- d6c41ab: Add Semgrep, Checkov, Trivy, and zizmor security scanning providers.
+
 ## 1.2.0
 
 ### Minor Changes
 
 - e0e6ebb: Add six repository health workflow improvements:
-
   - Recognize Biome's built-in `a11y` rules for the `accessibility` category and suppress redundant `jsx-a11y` recommendations when covered.
   - Add CI-native `repnix check` output options (`--format github` with workflow annotations and `$GITHUB_STEP_SUMMARY`, `--format markdown`, `--only-new`, and `--output <file>`).
   - Add `--prune-baseline` to remove resolved baseline entries without absorbing new findings, and use move-tolerant `jscpd` fingerprints.
@@ -67,7 +72,6 @@
 ### Minor Changes
 
 - 1215c2e: Add `repnix fix` command for automated remediation and expand test runner detection.
-
   - **New `repnix fix [category]` command**: Automatically discovers and sequentially executes safe auto-fixable tasks (such as repository `format` scripts, Prettier/Biome formatting, ESLint `--fix`, and markdownlint auto-formatting).
   - **Test Runner Detection**: Broadened native test runner signals (including `node --test-reporter`).
   - **Compatibility Pilots**: Validated all compatibility pilot test suites across monorepos and library structures.
