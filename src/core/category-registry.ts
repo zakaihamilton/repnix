@@ -1,4 +1,5 @@
 import { CATEGORY_DESCRIPTIONS, CATEGORY_LABELS, type HealthCategory } from "./health-category.js";
+import { packageHasPublishedTypes } from "./package-metadata.js";
 import type { ProviderCapabilities, RepositoryContext } from "./types.js";
 import type { CategoryModule } from "../providers/sdk.js";
 
@@ -31,6 +32,16 @@ function sourceScopes(context: RepositoryContext): CategoryApplicability {
   );
 }
 
+function sourceWithTestScopes(context: RepositoryContext): CategoryApplicability {
+  return matchingScopes(
+    context,
+    (scope) =>
+      (scope.productionSourceFiles ?? scope.sourceFiles).length > 0 &&
+      Object.keys(scope.packageJson.scripts ?? {}).some((name) => /^(test|test:run|check:test)/.test(name)),
+    (scope) => `${scope.path} has source and a test command`,
+  );
+}
+
 const builtinDefinitions: Omit<CategoryDefinition, "label" | "description">[] = [
   {
     id: "types",
@@ -48,14 +59,7 @@ const builtinDefinitions: Omit<CategoryDefinition, "label" | "description">[] = 
   {
     id: "coverage",
     requiredCapabilities: ["testCoverage"],
-    applicable: (context) =>
-      matchingScopes(
-        context,
-        (scope) =>
-          (scope.productionSourceFiles ?? scope.sourceFiles).length > 0 &&
-          Object.keys(scope.packageJson.scripts ?? {}).some((name) => /^(test|test:run|check:test)/.test(name)),
-        (scope) => `${scope.path} has source and a test command`,
-      ),
+    applicable: sourceWithTestScopes,
   },
   {
     id: "dead-code",
@@ -77,14 +81,7 @@ const builtinDefinitions: Omit<CategoryDefinition, "label" | "description">[] = 
   {
     id: "property-testing",
     requiredCapabilities: ["propertyTesting"],
-    applicable: (context) =>
-      matchingScopes(
-        context,
-        (scope) =>
-          (scope.productionSourceFiles ?? scope.sourceFiles).length > 0 &&
-          Object.keys(scope.packageJson.scripts ?? {}).some((name) => /^(test|test:run|check:test)/.test(name)),
-        (scope) => `${scope.path} has source files and a test command`,
-      ),
+    applicable: sourceWithTestScopes,
   },
   { id: "fuzzing", requiredCapabilities: ["fuzzing"], applicable: sourceScopes },
   {
@@ -96,9 +93,7 @@ const builtinDefinitions: Omit<CategoryDefinition, "label" | "description">[] = 
         (scope) =>
           scope.roles.includes("library") &&
           scope.languages.includes("TypeScript") &&
-          (typeof scope.packageJson.types === "string" ||
-            typeof scope.packageJson.typings === "string" ||
-            JSON.stringify(scope.packageJson.exports ?? "").includes('"types"')),
+          packageHasPublishedTypes(scope.packageJson),
         (scope) => `${scope.path} publishes TypeScript declarations`,
       ),
   },

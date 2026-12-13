@@ -1,4 +1,5 @@
 import type { ProviderRecommendation, RepositoryContext } from "../core/types.js";
+import { packageHasPublishedTypes } from "../core/package-metadata.js";
 import { safeTestScript } from "../repository/script-detection.js";
 import type { RecommendHelpers } from "./sdk.js";
 import { hasStorybook, hasUiStyles, hasWebApp } from "./ui-guardrails.js";
@@ -6,12 +7,7 @@ import { hasStorybook, hasUiStyles, hasWebApp } from "./ui-guardrails.js";
 const LOCKFILES = ["package-lock.json", "npm-shrinkwrap.json", "pnpm-lock.yaml", "yarn.lock", "bun.lock", "bun.lockb"];
 
 export function hasPublishedTypes(context: RepositoryContext): boolean {
-  if (typeof context.packageJson.types === "string" || typeof context.packageJson.typings === "string") return true;
-  const visit = (value: unknown): boolean => {
-    if (!value || typeof value !== "object") return false;
-    return Object.entries(value as Record<string, unknown>).some(([key, child]) => key === "types" || visit(child));
-  };
-  return visit(context.packageJson.exports);
+  return packageHasPublishedTypes(context.packageJson);
 }
 
 function coveredOrOff(helpers?: RecommendHelpers): boolean {
@@ -104,9 +100,7 @@ export function recommendApiExtractor(context: RepositoryContext): ProviderRecom
     (scope) =>
       scope.roles.includes("library") &&
       scope.languages.includes("TypeScript") &&
-      (typeof scope.packageJson.types === "string" ||
-        typeof scope.packageJson.typings === "string" ||
-        JSON.stringify(scope.packageJson.exports ?? "").includes('"types"')),
+      packageHasPublishedTypes(scope.packageJson),
   );
   if (!hasPublishedTypesInScope) return null;
   return {
