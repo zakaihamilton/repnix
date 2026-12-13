@@ -121,6 +121,9 @@ export interface ProviderCapabilities {
   release?: boolean;
   ciWorkflow?: boolean;
   codeSecurity?: boolean;
+  propertyTesting?: boolean;
+  fuzzing?: boolean;
+  apiCompatibility?: boolean;
 }
 
 export interface ProviderDetection {

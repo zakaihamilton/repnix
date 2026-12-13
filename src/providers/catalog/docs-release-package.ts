@@ -1,9 +1,11 @@
 import { MARKDOWNLINT_CLI_ARGS, markdownlintScriptCommand } from "../markdownlint/command.js";
 import { normalizeMarkdownlintResult } from "../markdownlint/normalizer.js";
 import { planChangesetsInstall } from "../plan-install.js";
+import { normalizeZizmor } from "../security/normalizers.js";
 import {
   recommendActionlint,
   recommendAttw,
+  recommendApiExtractor,
   recommendChangesets,
   recommendMarkdownlint,
   recommendPublint,
@@ -128,6 +130,23 @@ export const DOCS_RELEASE_PACKAGE_PROVIDERS: ProviderModule[] = [
     recommend: recommendActionlint,
   },
   {
+    id: "zizmor",
+    name: "zizmor",
+    category: "ci",
+    packages: [],
+    configPatterns: [/(^|\/)\.github\/workflows\/[^/]+\.ya?ml$/i],
+    scriptPattern: /(^|\s|&&|\|)zizmor(?:\s|$)/,
+    capabilities: { ciWorkflow: true },
+    binary: "zizmor",
+    searchPath: true,
+    command: { binary: "zizmor", args: ["--format", "json", ".github/workflows"], searchPath: true },
+    normalize: normalizeZizmor,
+    zeroConfig: true,
+    description: "Finds security issues in GitHub Actions and other CI configuration.",
+    documentationUrl: "https://docs.zizmor.sh/",
+    recommendOrder: 181,
+  },
+  {
     id: "publint",
     name: "Publint",
     category: "package-health",
@@ -168,5 +187,22 @@ export const DOCS_RELEASE_PACKAGE_PROVIDERS: ProviderModule[] = [
       scriptCommand: () => "attw --pack .",
       checks: ["TypeScript consumer resolution across Node and bundler modes."],
     },
+  },
+  {
+    id: "api-extractor",
+    name: "API Extractor",
+    category: "api-compatibility",
+    runnable: true,
+    packages: ["@microsoft/api-extractor"],
+    configPatterns: [/(^|\/)api-extractor\.json$/],
+    scriptPattern: /(^|\s|&&|\|)api-extractor(?:\s|$)/,
+    scriptNames: ["health:api", "api:check", "health:api-compatibility"],
+    scriptKind: "quality",
+    capabilities: { apiCompatibility: true },
+    description: "Checks a published TypeScript API against a reviewable API report.",
+    documentationUrl: "https://api-extractor.com/pages/overview/intro/",
+    nextStep: "Build declaration files, configure api-extractor.json and its API report, then add a health:api script.",
+    recommendOrder: 85,
+    recommend: recommendApiExtractor,
   },
 ];

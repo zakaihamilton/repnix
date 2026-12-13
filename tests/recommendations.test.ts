@@ -25,9 +25,12 @@ describe("recommendation engine", () => {
       "knip",
       "jscpd",
       "osv-scanner",
+      "codeql",
       "eslint-boundaries",
       "c8",
       "stryker",
+      "fast-check",
+      "jazzer-js",
       "gitleaks",
       "license-checker",
     ]);

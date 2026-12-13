@@ -1,4 +1,5 @@
 import type { ProviderRecommendation, RepositoryContext } from "../core/types.js";
+import { packageHasPublishedTypes } from "../core/package-metadata.js";
 import { safeTestScript } from "../repository/script-detection.js";
 import type { RecommendHelpers } from "./sdk.js";
 import { hasStorybook, hasUiStyles, hasWebApp } from "./ui-guardrails.js";
@@ -6,12 +7,7 @@ import { hasStorybook, hasUiStyles, hasWebApp } from "./ui-guardrails.js";
 const LOCKFILES = ["package-lock.json", "npm-shrinkwrap.json", "pnpm-lock.yaml", "yarn.lock", "bun.lock", "bun.lockb"];
 
 export function hasPublishedTypes(context: RepositoryContext): boolean {
-  if (typeof context.packageJson.types === "string" || typeof context.packageJson.typings === "string") return true;
-  const visit = (value: unknown): boolean => {
-    if (!value || typeof value !== "object") return false;
-    return Object.entries(value as Record<string, unknown>).some(([key, child]) => key === "types" || visit(child));
-  };
-  return visit(context.packageJson.exports);
+  return packageHasPublishedTypes(context.packageJson);
 }
 
 function coveredOrOff(helpers?: RecommendHelpers): boolean {
@@ -53,6 +49,66 @@ export function recommendOsv(context: RepositoryContext, helpers?: RecommendHelp
     priority: "baseline",
     actionable: false,
     reason: `${lockfiles.join(", ")} lists the dependencies in this project, but none are being checked for known vulnerabilities. OSV-Scanner uses a local advisory database, so its binary and database must be prepared before checks can run.`,
+  };
+}
+
+export function recommendCodeQL(context: RepositoryContext, helpers?: RecommendHelpers): ProviderRecommendation | null {
+  const sourceFiles = context.productionSourceFiles ?? context.sourceFiles;
+  const sourceCount = sourceFiles.filter((file) => /\.[cm]?[jt]sx?$/i.test(file)).length;
+  if (sourceCount === 0 || helpers?.detections.get("codeql")?.activeCapabilities.codeSecurity) return null;
+  return {
+    recommended: true,
+    priority: "optional",
+    actionable: false,
+    reason: `${sourceCount} JavaScript/TypeScript source files were found. CodeQL can add semantic source-code security analysis; install its CLI and use the local database scan when you are ready to run it.`,
+  };
+}
+
+export function recommendFastCheck(context: RepositoryContext): ProviderRecommendation | null {
+  const sourceCount = context.productionSourceFiles?.length ?? context.sourceFiles.length;
+  const hasTests = context.scopes.some((scope) =>
+    Object.keys(scope.packageJson.scripts ?? {}).some((name) => /^(test|test:run|check:test)/.test(name)),
+  );
+  if (sourceCount === 0 || !hasTests) return null;
+  return {
+    recommended: true,
+    priority: "optional",
+    actionable: false,
+    reason:
+      "This project has source code and a test command. fast-check can exercise invariants across generated inputs, but properties and their test cases need to be written for this project.",
+  };
+}
+
+export function recommendJazzer(context: RepositoryContext): ProviderRecommendation | null {
+  const eligibleScope = context.scopes.find(
+    (scope) =>
+      scope.roles.some((role) => ["cli", "library", "node-app", "tooling"].includes(role)) &&
+      (scope.productionSourceFiles ?? scope.sourceFiles).some((file) => /\.[cm]?[jt]sx?$/i.test(file)),
+  );
+  if (!eligibleScope) return null;
+  return {
+    recommended: true,
+    priority: "advanced",
+    actionable: false,
+    reason:
+      "Jazzer.js can fuzz Node.js code that parses or validates untrusted input. Add a project-specific fuzz target and bounded regression command before running it through RepNix.",
+  };
+}
+
+export function recommendApiExtractor(context: RepositoryContext): ProviderRecommendation | null {
+  const hasPublishedTypesInScope = context.scopes.some(
+    (scope) =>
+      scope.roles.includes("library") &&
+      scope.languages.includes("TypeScript") &&
+      packageHasPublishedTypes(scope.packageJson),
+  );
+  if (!hasPublishedTypesInScope) return null;
+  return {
+    recommended: true,
+    priority: "optional",
+    actionable: false,
+    reason:
+      "This package publishes TypeScript declarations. API Extractor can generate a reviewable API report to catch unintended public API changes; configure its entry point and report policy first.",
   };
 }
 
