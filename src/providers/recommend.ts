@@ -56,6 +56,68 @@ export function recommendOsv(context: RepositoryContext, helpers?: RecommendHelp
   };
 }
 
+export function recommendCodeQL(context: RepositoryContext, helpers?: RecommendHelpers): ProviderRecommendation | null {
+  const sourceFiles = context.productionSourceFiles ?? context.sourceFiles;
+  const sourceCount = sourceFiles.filter((file) => /\.[cm]?[jt]sx?$/i.test(file)).length;
+  if (sourceCount === 0 || helpers?.detections.get("codeql")?.activeCapabilities.codeSecurity) return null;
+  return {
+    recommended: true,
+    priority: "optional",
+    actionable: false,
+    reason: `${sourceCount} JavaScript/TypeScript source files were found. CodeQL can add semantic source-code security analysis; install its CLI and use the local database scan when you are ready to run it.`,
+  };
+}
+
+export function recommendFastCheck(context: RepositoryContext): ProviderRecommendation | null {
+  const sourceCount = context.productionSourceFiles?.length ?? context.sourceFiles.length;
+  const hasTests = context.scopes.some((scope) =>
+    Object.keys(scope.packageJson.scripts ?? {}).some((name) => /^(test|test:run|check:test)/.test(name)),
+  );
+  if (sourceCount === 0 || !hasTests) return null;
+  return {
+    recommended: true,
+    priority: "optional",
+    actionable: false,
+    reason:
+      "This project has source code and a test command. fast-check can exercise invariants across generated inputs, but properties and their test cases need to be written for this project.",
+  };
+}
+
+export function recommendJazzer(context: RepositoryContext): ProviderRecommendation | null {
+  const eligibleScope = context.scopes.find(
+    (scope) =>
+      scope.roles.some((role) => ["cli", "library", "node-app", "tooling"].includes(role)) &&
+      (scope.productionSourceFiles ?? scope.sourceFiles).some((file) => /\.[cm]?[jt]sx?$/i.test(file)),
+  );
+  if (!eligibleScope) return null;
+  return {
+    recommended: true,
+    priority: "advanced",
+    actionable: false,
+    reason:
+      "Jazzer.js can fuzz Node.js code that parses or validates untrusted input. Add a project-specific fuzz target and bounded regression command before running it through RepNix.",
+  };
+}
+
+export function recommendApiExtractor(context: RepositoryContext): ProviderRecommendation | null {
+  const hasPublishedTypesInScope = context.scopes.some(
+    (scope) =>
+      scope.roles.includes("library") &&
+      scope.languages.includes("TypeScript") &&
+      (typeof scope.packageJson.types === "string" ||
+        typeof scope.packageJson.typings === "string" ||
+        JSON.stringify(scope.packageJson.exports ?? "").includes('"types"')),
+  );
+  if (!hasPublishedTypesInScope) return null;
+  return {
+    recommended: true,
+    priority: "optional",
+    actionable: false,
+    reason:
+      "This package publishes TypeScript declarations. API Extractor can generate a reviewable API report to catch unintended public API changes; configure its entry point and report policy first.",
+  };
+}
+
 function eligibleForArchitectureCheck(context: RepositoryContext, helpers?: RecommendHelpers): boolean {
   const sourceCount = context.productionSourceFiles?.length ?? context.sourceFiles.length;
   return !coveredOrOff(helpers) && sourceCount >= 2;

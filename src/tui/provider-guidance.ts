@@ -13,6 +13,26 @@ export interface SetupCheckDetails {
 }
 
 const MANUAL_GUIDANCE: Record<string, string[]> = {
+  codeql: [
+    "Install the CodeQL CLI separately and make `codeql` available on PATH.",
+    "Run `repnix check code-security`; RepNix creates a temporary JavaScript/TypeScript database and removes it after the scan.",
+    "Review the SARIF findings and decide which source-code security rules should block CI.",
+  ],
+  "fast-check": [
+    "Install fast-check as a development dependency and add properties to tests for important invariants and edge cases.",
+    "Add a dedicated test command such as `health:property-tests` that runs those tests with your existing test runner.",
+    "Run `repnix check property-testing` locally and in CI; set reproducible seeds or run counts when needed.",
+  ],
+  "jazzer-js": [
+    "Install @jazzer.js/core and write fuzz targets for code that parses or validates untrusted input.",
+    "Save regression inputs in a corpus and add `health:fuzz` with Jazzer.js regression mode so the check terminates predictably.",
+    "Run `repnix check fuzzing` locally and in CI, then preserve any crashing inputs as regression cases.",
+  ],
+  "api-extractor": [
+    "Install @microsoft/api-extractor and create api-extractor.json with the package's declaration entry point and API report path.",
+    "Build TypeScript declarations before the check and add a dedicated `health:api` script that runs API Extractor.",
+    "Review the initial API report and commit it as the baseline for future public API changes.",
+  ],
   "osv-scanner": [
     "Install the OSV-Scanner binary in your local toolchain or CI image.",
     "Make its local vulnerability database available to the environment that runs health checks.",

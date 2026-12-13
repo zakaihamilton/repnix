@@ -70,6 +70,7 @@ Think of repository health as a set of safety nets:
 - **Tests** protect behavior when code changes.
 - **Dead-code and duplication checks** find code that is unused or repeated.
 - **Security checks** look for known vulnerabilities in third-party dependencies.
+- **Source code security, property tests, fuzz regression, and API reports** add deeper checks for application code and published TypeScript libraries.
 - **Architecture and bundle checks** protect module boundaries and shipped JavaScript size.
 - **Package publishing checks** verify what npm consumers will receive.
 

@@ -4,6 +4,7 @@ import type { HealthResult, RepositoryContext } from "../core/types.js";
 import {
   runAttw,
   runCoveragePolicy,
+  runCodeQL,
   runDependencyCruiser,
   runEslintBoundaries,
   runJscpd,
@@ -33,6 +34,7 @@ function bindSimpleRun(
 }
 
 const BUILTIN_RUNS: Record<string, NonNullable<ProviderModule["run"]>> = {
+  codeql: bindSimpleRun(runCodeQL),
   c8: bindRun(runCoveragePolicy),
   knip: bindSimpleRun(runKnip),
   jscpd: bindSimpleRun(runJscpd),

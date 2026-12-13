@@ -1,6 +1,6 @@
 import type { RepositoryContext } from "../../core/types.js";
 import { safeTestScript } from "../../repository/script-detection.js";
-import { recommendC8, recommendStryker } from "../recommend.js";
+import { recommendC8, recommendFastCheck, recommendJazzer, recommendStryker } from "../recommend.js";
 import type { ProviderModule } from "../sdk.js";
 
 function packageManagerRun(context: RepositoryContext, script: string): string {
@@ -85,5 +85,57 @@ export const TESTING_AND_COVERAGE_PROVIDERS: ProviderModule[] = [
     documentationUrl: "https://stryker-mutator.io/docs/",
     recommendOrder: 120,
     recommend: recommendStryker,
+  },
+  {
+    id: "fast-check",
+    name: "fast-check",
+    category: "property-testing",
+    runnable: true,
+    packages: ["fast-check"],
+    configPatterns: [],
+    scriptPattern: /(?:vitest|jest|mocha|node\s+--test)/,
+    scriptNames: ["health:property-tests", "test:property", "property:test"],
+    scriptKind: "test",
+    capabilities: { propertyTesting: true },
+    description: "Runs project-authored property tests with generated inputs.",
+    documentationUrl: "https://fast-check.dev/docs/introduction/",
+    nextStep: "Add fast-check properties to your tests and run them through a dedicated health:property-tests command.",
+    recommendOrder: 125,
+    recommend: recommendFastCheck,
+  },
+  {
+    id: "jazzer-js",
+    name: "Jazzer.js",
+    category: "fuzzing",
+    runnable: true,
+    packages: ["@jazzer.js/core"],
+    configPatterns: [/(^|\/)\.jazzerjsrc\.json$/],
+    scriptPattern: /\bjazzer\b.*(?:--mode=regression|-runs=0)/,
+    scriptNames: ["health:fuzz", "fuzz:regression"],
+    scriptKind: "test",
+    capabilities: { fuzzing: true },
+    description: "Replays a bounded Jazzer.js regression corpus against project fuzz targets.",
+    documentationUrl: "https://github.com/CodeIntelligenceTesting/jazzer.js/blob/main/docs/fuzz-targets.md",
+    nextStep:
+      "Write a fuzz target, save regression cases in a corpus, and configure a bounded regression-mode command.",
+    recommendOrder: 126,
+    recommend: recommendJazzer,
+    detect: async (context) => {
+      const scripts = Object.entries(context.scripts).filter(
+        ([name, command]) =>
+          ["health:fuzz", "fuzz:regression"].includes(name) &&
+          /\bjazzer\b.*(?:--mode=regression|-runs=0)/.test(command),
+      );
+      const installed = context.installedPackages.has("@jazzer.js/core");
+      const active = installed && scripts.length > 0;
+      return {
+        installed,
+        configured: scripts.length > 0,
+        configFiles: [...context.files].filter((file) => /(^|\/)\.jazzerjsrc\.json$/.test(file)),
+        evidence: [...(installed ? ["@jazzer.js/core"] : []), ...scripts.map(([name]) => `script:${name}`)],
+        availableCapabilities: installed ? { fuzzing: true } : {},
+        activeCapabilities: active ? { fuzzing: true } : {},
+      };
+    },
   },
 ];

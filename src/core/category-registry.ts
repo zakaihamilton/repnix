@@ -73,6 +73,35 @@ const builtinDefinitions: Omit<CategoryDefinition, "label" | "description">[] = 
       ),
   },
   { id: "security", requiredCapabilities: ["vulnerabilities"], applicable: sourceScopes },
+  { id: "code-security", requiredCapabilities: ["codeSecurity"], applicable: sourceScopes },
+  {
+    id: "property-testing",
+    requiredCapabilities: ["propertyTesting"],
+    applicable: (context) =>
+      matchingScopes(
+        context,
+        (scope) =>
+          (scope.productionSourceFiles ?? scope.sourceFiles).length > 0 &&
+          Object.keys(scope.packageJson.scripts ?? {}).some((name) => /^(test|test:run|check:test)/.test(name)),
+        (scope) => `${scope.path} has source files and a test command`,
+      ),
+  },
+  { id: "fuzzing", requiredCapabilities: ["fuzzing"], applicable: sourceScopes },
+  {
+    id: "api-compatibility",
+    requiredCapabilities: ["apiCompatibility"],
+    applicable: (context) =>
+      matchingScopes(
+        context,
+        (scope) =>
+          scope.roles.includes("library") &&
+          scope.languages.includes("TypeScript") &&
+          (typeof scope.packageJson.types === "string" ||
+            typeof scope.packageJson.typings === "string" ||
+            JSON.stringify(scope.packageJson.exports ?? "").includes('"types"')),
+        (scope) => `${scope.path} publishes TypeScript declarations`,
+      ),
+  },
   {
     id: "architecture",
     requiredCapabilities: ["architectureRules"],
