@@ -4,6 +4,7 @@ import { normalizeOsv } from "../src/providers/osv/normalizer.js";
 import { normalizePublint } from "../src/providers/publint/normalizer.js";
 import { normalizeAttw } from "../src/providers/attw/normalizer.js";
 import { normalizeMarkdownlint } from "../src/providers/markdownlint/normalizer.js";
+import { normalizeCheckov, normalizeZizmor } from "../src/providers/security/normalizers.js";
 import { normalizeJscpd, normalizeKnip } from "../src/runners/health-runner.js";
 
 describe("provider normalizers", () => {
@@ -188,5 +189,83 @@ describe("provider normalizers", () => {
     });
     expect(findings[1]?.column).toBeUndefined();
     expect(findings[2]?.ruleId).toBe("MD040/fenced-code-language");
+  });
+
+  it("normalizes Checkov output with leading warnings and concatenated JSON blocks", () => {
+    const output = [
+      "2026-12-14 10:00:00 [WARNI] Failed to fetch bridgecrew guidelines",
+      JSON.stringify({
+        results: {
+          failed_checks: [
+            {
+              check_id: "CKV2_GHA_1",
+              check_name: "Ensure top-level permissions are not set to write-all",
+              file_path: "/.github/workflows/ci.yml",
+              file_line_range: [1, 10],
+            },
+          ],
+        },
+      }),
+      JSON.stringify({
+        results: {
+          failed_checks: [
+            {
+              check_id: "CKV_DOCKER_2",
+              check_name: "Ensure that HEALTHCHECK instructions have been added",
+              file_path: "/Dockerfile",
+              file_line_range: [1, 1],
+              severity: "MEDIUM",
+            },
+          ],
+        },
+      }),
+    ].join("\n");
+
+    const findings = normalizeCheckov({ output });
+    expect(findings).toHaveLength(2);
+    expect(findings[0]).toMatchObject({
+      provider: "Checkov",
+      ruleId: "CKV2_GHA_1",
+      file: "/.github/workflows/ci.yml",
+      line: 1,
+      severity: "error",
+    });
+    expect(findings[1]).toMatchObject({
+      provider: "Checkov",
+      ruleId: "CKV_DOCKER_2",
+      file: "/Dockerfile",
+      severity: "warning",
+    });
+  });
+
+  it("normalizes zizmor JSON output with surrounding non-JSON log lines", () => {
+    const output = [
+      " INFO zizmor: v1.33.1",
+      " WARN audit: running in offline mode",
+      JSON.stringify([
+        {
+          ident: "excessive-permissions",
+          desc: "overly broad permissions",
+          determinations: { severity: "Medium" },
+          locations: [
+            {
+              symbolic: { key: { Local: { verbatim_path: ".github/workflows/ci.yml" } } },
+              concrete: { location: { start_point: { row: 0 } } },
+            },
+          ],
+        },
+      ]),
+    ].join("\n");
+
+    const findings = normalizeZizmor({ output });
+    expect(findings).toHaveLength(1);
+    expect(findings[0]).toMatchObject({
+      provider: "zizmor",
+      category: "ci",
+      ruleId: "excessive-permissions",
+      file: ".github/workflows/ci.yml",
+      line: 1,
+      severity: "warning",
+    });
   });
 });

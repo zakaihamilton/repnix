@@ -777,4 +777,35 @@ describe("setup planning", () => {
     const prettierrcChange = plan.files.find((file) => file.path === ".prettierrc.json");
     expect(prettierrcChange?.after).toContain('"semi": true');
   });
+
+  it("uses syncpack lint and migrates syncpack list-mismatches", async () => {
+    const root = await copyFixture("minimal-js");
+    temporary.push(root);
+    const pkgPath = path.join(root, "package.json");
+    const pkg = JSON.parse(await readFile(pkgPath, "utf8")) as { scripts: Record<string, string> };
+    pkg.scripts["health:monorepo"] = "syncpack list-mismatches";
+    await writeFile(pkgPath, `${JSON.stringify(pkg, null, 2)}\n`);
+
+    const context = await detectRepository(root);
+    const plan = await buildInstallPlan(context, ["syncpack"], false);
+
+    expect(plan.conflicts).toEqual([]);
+    const packageJsonChange = plan.files.find((file) => file.path === "package.json");
+    expect(packageJsonChange?.after).toContain('"health:monorepo": "syncpack lint"');
+  });
+
+  it("skips installing a provider package when its setup script conflicts", async () => {
+    const root = await copyFixture("minimal-js");
+    temporary.push(root);
+    const pkgPath = path.join(root, "package.json");
+    const pkg = JSON.parse(await readFile(pkgPath, "utf8")) as { scripts: Record<string, string> };
+    pkg.scripts["health:coverage"] = "vitest run --coverage";
+    await writeFile(pkgPath, `${JSON.stringify(pkg, null, 2)}\n`);
+
+    const context = await detectRepository(root);
+    const plan = await buildInstallPlan(context, ["c8"], false);
+
+    expect(plan.conflicts).toContain("package.json script 'health:coverage' already exists and was preserved.");
+    expect(plan.packages.some((item) => item.name === "c8")).toBe(false);
+  });
 });
