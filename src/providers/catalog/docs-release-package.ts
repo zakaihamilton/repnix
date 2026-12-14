@@ -139,7 +139,11 @@ export const DOCS_RELEASE_PACKAGE_PROVIDERS: ProviderModule[] = [
     capabilities: { ciWorkflow: true },
     binary: "zizmor",
     searchPath: true,
-    command: { binary: "zizmor", args: ["--format", "json", "--no-progress", "--quiet", ".github/workflows"], searchPath: true },
+    command: {
+      binary: "zizmor",
+      args: ["--format", "json", "--no-progress", "--quiet", ".github/workflows"],
+      searchPath: true,
+    },
     normalize: normalizeZizmor,
     zeroConfig: true,
     description: "Finds security issues in GitHub Actions and other CI configuration.",
