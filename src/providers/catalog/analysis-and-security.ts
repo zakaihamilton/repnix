@@ -128,7 +128,7 @@ export const ANALYSIS_AND_SECURITY_PROVIDERS: ProviderModule[] = [
     capabilities: { codeSecurity: true },
     binary: "checkov",
     searchPath: true,
-    command: { binary: "checkov", args: ["-d", ".", "-o", "json"], searchPath: true },
+    command: { binary: "checkov", args: ["-d", ".", "-o", "json", "--quiet", "--skip-path", "node_modules"], searchPath: true },
     normalize: normalizeCheckov,
     zeroConfig: true,
     description: "Finds security misconfigurations in supported infrastructure files.",

@@ -29,6 +29,9 @@ const GENERATED_SCRIPT_MIGRATIONS: Record<string, Record<string, string>> = {
     'markdownlint-cli2 "**/*.md"': MARKDOWNLINT_SCRIPT,
     'markdownlint-cli2 "**/*.md" "#node_modules"': MARKDOWNLINT_SCRIPT,
   },
+  "health:monorepo": {
+    "syncpack list-mismatches": "syncpack lint",
+  },
 };
 
 async function localRepnixPackageSpec(): Promise<string | undefined> {
@@ -91,31 +94,20 @@ export async function buildInstallPlan(
       reason: "Keep the generated health script locally runnable",
     });
   }
-  for (const provider of selected) {
-    plan.packages.push(...(customPackages.get(provider) ?? []));
-    if (skipGenericSetup.has(provider)) continue;
-    const definition = providerRegistry.get(provider);
-    if (!definition?.setup) {
-      plan.conflicts.push(`Provider '${provider}' has no safe setup recipe and was not installed.`);
-      continue;
-    }
-    const packageName = definition.setup.packageName;
-    if (!installedAtRoot(packageName)) {
-      plan.packages.push({ name: packageName, dev: true, reason: `Add ${provider} repository health coverage` });
-    }
-  }
-
   const packagePath = path.join(context.root, "package.json");
   const packageBefore = await readOptional(packagePath);
   if (packageBefore === null) throw new Error("package.json disappeared while planning setup");
   let packageAfter = packageBefore;
   const desiredScripts: Record<string, string> = { health: "repnix check" };
+  const scriptProviders = new Map<string, string>();
   for (const provider of selected) {
     if (skipGenericSetup.has(provider)) continue;
     const setup = providerRegistry.get(provider)?.setup;
     if (!setup) continue;
     desiredScripts[setup.scriptName] = setup.scriptCommand(context);
+    scriptProviders.set(setup.scriptName, provider);
   }
+  const conflictedProviders = new Set<string>();
   for (const [name, command] of Object.entries(desiredScripts)) {
     const existing = context.scripts[name];
     if (existing && existing !== command) {
@@ -126,9 +118,24 @@ export async function buildInstallPlan(
         continue;
       }
       plan.conflicts.push(`package.json script '${name}' already exists and was preserved.`);
+      const conflictedProvider = scriptProviders.get(name);
+      if (conflictedProvider) conflictedProviders.add(conflictedProvider);
       continue;
     }
     if (!existing) packageAfter = setJsonValue(packageAfter, ["scripts", name], command);
+  }
+  for (const provider of selected) {
+    plan.packages.push(...(customPackages.get(provider) ?? []));
+    if (skipGenericSetup.has(provider) || conflictedProviders.has(provider)) continue;
+    const definition = providerRegistry.get(provider);
+    if (!definition?.setup) {
+      plan.conflicts.push(`Provider '${provider}' has no safe setup recipe and was not installed.`);
+      continue;
+    }
+    const packageName = definition.setup.packageName;
+    if (!installedAtRoot(packageName)) {
+      plan.packages.push({ name: packageName, dev: true, reason: `Add ${provider} repository health coverage` });
+    }
   }
   const packageChange = fileChange("package.json", packageBefore, packageAfter, "Add RepNix health scripts");
   if (packageChange) plan.files.push(packageChange);

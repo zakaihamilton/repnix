@@ -13,6 +13,68 @@ function list(value: unknown): unknown[] {
   return Array.isArray(value) ? value : [];
 }
 
+/**
+ * Extracts one or more top-level JSON objects/arrays from CLI output that may
+ * include non-JSON log/warning lines or concatenated JSON documents.
+ */
+function parseJsonValues(output: string): unknown[] {
+  const trimmed = output.trim();
+  if (!trimmed) return [];
+  try {
+    return [JSON.parse(trimmed) as unknown];
+  } catch {
+    // Fall back to scanning for balanced top-level JSON objects/arrays.
+  }
+
+  const values: unknown[] = [];
+  let index = 0;
+  while (index < output.length) {
+    const startChar = output[index];
+    if (startChar !== "{" && startChar !== "[") {
+      index += 1;
+      continue;
+    }
+    let depth = 0;
+    let inString = false;
+    let escaped = false;
+    let end = -1;
+    for (let cursor = index; cursor < output.length; cursor += 1) {
+      const ch = output[cursor];
+      if (inString) {
+        if (escaped) {
+          escaped = false;
+        } else if (ch === "\\") {
+          escaped = true;
+        } else if (ch === '"') {
+          inString = false;
+        }
+        continue;
+      }
+      if (ch === '"') {
+        inString = true;
+      } else if (ch === "{" || ch === "[") {
+        depth += 1;
+      } else if (ch === "}" || ch === "]") {
+        depth -= 1;
+        if (depth === 0) {
+          end = cursor + 1;
+          break;
+        }
+      }
+    }
+    if (end === -1) break;
+    const candidate = output.slice(index, end);
+    try {
+      values.push(JSON.parse(candidate) as unknown);
+      index = end;
+    } catch {
+      index += 1;
+    }
+  }
+  if (values.length === 0) throw new Error("Expected valid JSON output.");
+  return values;
+}
+
 function severity(value: unknown): FindingSeverity {
   const normalized = typeof value === "string" ? value.toLowerCase() : "";
   if (["critical", "high", "error"].includes(normalized)) return "error";
@@ -142,8 +204,7 @@ export function normalizeCodeQL(input: { output: string; root: string }): Health
 }
 
 export function normalizeCheckov(input: { output: string }): HealthFinding[] {
-  const parsed = JSON.parse(input.output) as unknown;
-  const reports = Array.isArray(parsed) ? parsed : [parsed];
+  const reports = parseJsonValues(input.output).flatMap((value) => (Array.isArray(value) ? value : [value]));
   const findings: HealthFinding[] = [];
   for (const reportValue of reports) {
     const report = object(reportValue);
@@ -187,10 +248,11 @@ export function normalizeTrivy(input: { output: string }): HealthFinding[] {
 }
 
 export function normalizeZizmor(input: { output: string }): HealthFinding[] {
-  const parsed = JSON.parse(input.output) as unknown;
-  if (!Array.isArray(parsed)) throw new Error("zizmor JSON report has an unsupported shape.");
+  const values = parseJsonValues(input.output);
+  const parsed = values.length === 1 && Array.isArray(values[0]) ? values[0] : values;
+  const items = Array.isArray(parsed) ? parsed : [];
   const findings: HealthFinding[] = [];
-  for (const value of parsed) {
+  for (const value of items) {
     const item = object(value);
     if (!item) continue;
     const determinations = object(item.determinations) ?? {};

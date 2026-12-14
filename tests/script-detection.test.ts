@@ -2,6 +2,7 @@ import { describe, expect, it } from "vitest";
 import {
   isNonMutatingQualityCommand,
   matchesScriptPattern,
+  safeTestScript,
   scriptCommandVariants,
 } from "../src/repository/script-detection.js";
 
@@ -21,5 +22,10 @@ describe("quality script detection", () => {
   it("normalizes shell and package-manager command wrappers", () => {
     expect(scriptCommandVariants("corepack pnpm exec eslint .")).toContain("eslint .");
     expect(matchesScriptPattern("corepack pnpm exec eslint .", /(^|\s)eslint(?:\s|$)/)).toBe(true);
+  });
+
+  it("prefers test:run over bare watch-mode vitest in safeTestScript", () => {
+    expect(safeTestScript({ test: "vitest", "test:run": "vitest run" })).toBe("test:run");
+    expect(safeTestScript({ test: "vitest run", "test:run": "vitest run" })).toBe("test");
   });
 });

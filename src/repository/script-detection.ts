@@ -37,11 +37,20 @@ export function isNonMutatingTestCommand(command: string): boolean {
   return true;
 }
 
+const WATCH_MODE_VITEST = /^\s*(?:(?:pnpm|npm|yarn|bun)\s+(?:exec|run)\s+|npx\s+)?vitest\s*$/;
+
 /** Returns the first conventional test script that setup can safely wrap in another check. */
 export function safeTestScript(scripts: Record<string, string>): string | null {
+  const nonWatchFallback = ["test:run", "check:test"].find(
+    (name) => scripts[name] && isNonMutatingTestCommand(scripts[name]),
+  );
   for (const name of ["test", "test:run", "check:test"]) {
     const command = scripts[name];
-    if (command && isNonMutatingTestCommand(command)) return name;
+    if (!command || !isNonMutatingTestCommand(command)) continue;
+    if (name === "test" && WATCH_MODE_VITEST.test(command) && nonWatchFallback) {
+      return nonWatchFallback;
+    }
+    return name;
   }
   return null;
 }
