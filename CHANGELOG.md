@@ -4,6 +4,12 @@
 
 - Buffer debug provider output until completion to improve credential redaction; omit output that exceeds the limit.
 
+## 1.4.0
+
+### Minor Changes
+
+- a2149b2: Add a UI design audit provider for configured UI Preview applications.
+
 ## 1.3.1
 
 ### Patch Changes
