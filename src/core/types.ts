@@ -99,6 +99,7 @@ export interface ProviderCapabilities {
   accessibilityRules?: boolean;
   runtimeAccessibility?: boolean;
   visualRegression?: boolean;
+  runtimeUiDesign?: boolean;
   userInteractionTesting?: boolean;
   cssConsistency?: boolean;
   workspaceConsistency?: boolean;

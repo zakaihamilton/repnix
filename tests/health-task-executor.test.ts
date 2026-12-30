@@ -4,6 +4,18 @@ import type { RepositoryContext } from "../src/core/types.js";
 import { commandResult, executeTaskPlan } from "../src/runners/health/task-executor.js";
 
 describe("health task executor", () => {
+  it("reports a malformed provider result without aborting the health run", () => {
+    const result = commandResult(
+      { provider: "scanner", name: "Scanner", category: "security", command: "scanner", args: [] },
+      { command: "scanner", args: [], exitCode: 0, signal: null, stdout: "invalid", stderr: "", durationMs: 2 },
+      { root: "/repo" } as RepositoryContext,
+      () => {
+        throw new Error("Malformed JSON");
+      },
+    );
+    expect(result.status).toBe("error");
+    expect(result.message).toContain("invalid report: Malformed JSON");
+  });
   it("preserves warnings from successful commands, including output longer than the diagnostic excerpt", () => {
     const result = commandResult(
       { provider: "eslint", name: "ESLint", category: "lint", command: "eslint", args: ["."] },
