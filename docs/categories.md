@@ -107,3 +107,20 @@ Package-health checks analyze a local packed artifact with lifecycle scripts dis
 If `repnix check` says that no applicable health checks ran, RepNix did not find an active provider for that category. That is not the same as being covered; run `repnix audit` to see whether a provider is missing, disabled, or not relevant to the repository.
 
 `@testing-library/user-event` simulates keyboard and pointer input inside component tests. RepNix reports it under `interactions` when a dedicated interaction script runs tests that use the library; the full test suite remains in `tests`.
+
+## UI design
+
+Applications using `ui-preview-kit` can configure `ui-preview.config.json` and the
+`health:ui` script `ui-preview check --format json`. RepNix then runs the browser
+audit in the `ui-design` category. It reports configured style mismatches, overflow
+and contrast findings with screen, viewport and screenshot context. Configured
+design baselines also detect changes to spacing, typography and colors. Run
+`ui-preview record --write` once and review the resulting baseline before checking.
+
+Run `repnix check ui-design --details` for details or
+`repnix check ui-design --format markdown --output .repnix/ui-design.md` for a
+shareable report. Install Playwright and Chromium in the application first and
+configure a local preview server. Setup can scaffold a root application that already
+uses the kit. Configure workspace applications individually in a monorepo.
+Screenshot comparisons remain available through the separate visual-regression
+provider after references have been reviewed.

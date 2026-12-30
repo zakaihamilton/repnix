@@ -123,7 +123,9 @@ function finding(
 }
 
 export function normalizeSemgrep(input: { output: string }): HealthFinding[] {
-  const report = object(JSON.parse(input.output));
+  const report = parseJsonValues(input.output)
+    .map(object)
+    .find((value) => Array.isArray(value?.results));
   if (!report || !Array.isArray(report.results)) throw new Error("Semgrep JSON report has an unsupported shape.");
   return list(report.results).map((value) => {
     const item = object(value) ?? {};

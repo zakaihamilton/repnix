@@ -12,10 +12,34 @@ import {
 } from "../recommend.js";
 import type { ProviderModule } from "../sdk.js";
 import { normalizeStylelintResult } from "../stylelint/normalizer.js";
+import { detectUiPreview, planUiPreview, recommendUiPreview, runUiPreview } from "../ui-preview.js";
 import { detectAxePlaywright, detectPlaywrightVisual, detectStorybookA11y, detectUserEvent } from "../ui-guardrails.js";
 
 /** UI, accessibility, styling, visual regression, and performance providers. */
 export const UI_AND_A11Y_PROVIDERS: ProviderModule[] = [
+  {
+    id: "ui-preview",
+    name: "UI Preview design audit",
+    category: "ui-design",
+    packages: ["ui-preview-kit"],
+    configPatterns: [/(^|\/)ui-preview\.config\.json$/],
+    scriptPattern: /ui-preview check/,
+    capabilities: { runtimeUiDesign: true },
+    runnable: true,
+    detect: detectUiPreview,
+    recommend: recommendUiPreview,
+    planInstall: planUiPreview,
+    setup: {
+      packageName: "ui-preview-kit",
+      scriptName: "health:ui",
+      scriptCommand: () => "ui-preview check --format json",
+      checks: ["Checks configured preview styles, contrast and overflow in Chromium."],
+      caveat: () => "Configure the preview server and install Playwright Chromium before running the check.",
+    },
+    run: runUiPreview,
+    description: "Checks rendered preview styles, spacing, contrast and overflow against configured rules.",
+    nextStep: "Configure ui-preview.config.json and health:ui, then install Playwright Chromium.",
+  },
   {
     id: "biome-a11y",
     name: "Biome accessibility",

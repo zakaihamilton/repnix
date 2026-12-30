@@ -189,10 +189,23 @@ export function commandResult(
       message: `${runnable.name} is configured but its executable is unavailable: ${runnable.command}. Install repository dependencies first.`,
     };
   }
-  const findings =
-    normalize && context
-      ? normalize({ output: `${result.stdout}\n${result.stderr}`.trim(), result, context })
-      : normalizeCommandOutput(runnable, `${result.stdout}\n${result.stderr}`.trim(), context?.root);
+  let findings: HealthFinding[];
+  try {
+    findings =
+      normalize && context
+        ? normalize({ output: `${result.stdout}\n${result.stderr}`.trim(), result, context })
+        : normalizeCommandOutput(runnable, `${result.stdout}\n${result.stderr}`.trim(), context?.root);
+  } catch (error) {
+    return {
+      provider: runnable.provider,
+      name: runnable.name,
+      category: runnable.category,
+      status: "error",
+      findings: [],
+      durationMs: result.durationMs,
+      message: `${runnable.name} returned an invalid report: ${redactSensitiveText(error instanceof Error ? error.message : String(error))}`,
+    };
+  }
   if (findings.length)
     return {
       provider: runnable.provider,

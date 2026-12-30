@@ -4,10 +4,31 @@ import { normalizeOsv } from "../src/providers/osv/normalizer.js";
 import { normalizePublint } from "../src/providers/publint/normalizer.js";
 import { normalizeAttw } from "../src/providers/attw/normalizer.js";
 import { normalizeMarkdownlint } from "../src/providers/markdownlint/normalizer.js";
-import { normalizeCheckov, normalizeZizmor } from "../src/providers/security/normalizers.js";
+import { normalizeCheckov, normalizeSemgrep, normalizeZizmor } from "../src/providers/security/normalizers.js";
 import { normalizeJscpd, normalizeKnip } from "../src/runners/health-runner.js";
 
 describe("provider normalizers", () => {
+  it("parses Semgrep JSON followed by diagnostic output", () => {
+    const output =
+      JSON.stringify(
+        {
+          results: [
+            {
+              check_id: "unsafe",
+              path: "src/a.ts",
+              start: { line: 3 },
+              extra: { severity: "ERROR", message: "Unsafe call" },
+            },
+          ],
+        },
+        null,
+        2,
+      ) + "\nScanning complete\n";
+    expect(normalizeSemgrep({ output })).toMatchObject([
+      { provider: "Semgrep", ruleId: "unsafe", file: "src/a.ts", line: 3, severity: "error" },
+    ]);
+    expect(() => normalizeSemgrep({ output: "scanner failed" })).toThrow();
+  });
   it("normalizes Knip issue groups conservatively", () => {
     const findings = normalizeKnip({
       issues: [

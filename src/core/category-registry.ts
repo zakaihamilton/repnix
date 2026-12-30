@@ -150,6 +150,23 @@ const builtinDefinitions: Omit<CategoryDefinition, "label" | "description">[] = 
       ),
   },
   {
+    id: "ui-design",
+    requiredCapabilities: ["runtimeUiDesign"],
+    applicable: (context) =>
+      matchingScopes(
+        context,
+        (scope) =>
+          context.files.has(scope.path === "." ? "ui-preview.config.json" : `${scope.path}/ui-preview.config.json`) ||
+          [
+            "src/app/ui-preview/page.tsx",
+            "app/ui-preview/page.tsx",
+            "src/app/ui-preview/page.jsx",
+            "app/ui-preview/page.jsx",
+          ].some((file) => context.files.has(scope.path === "." ? file : `${scope.path}/${file}`)),
+        (scope) => `${scope.path} has a UI Preview route or configuration`,
+      ),
+  },
+  {
     id: "interactions",
     requiredCapabilities: ["userInteractionTesting"],
     applicable: (context) =>
