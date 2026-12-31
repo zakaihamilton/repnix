@@ -1,15 +1,18 @@
 import { mkdtemp, readFile, rm, writeFile } from "node:fs/promises";
+import { createHash } from "node:crypto";
 import os from "node:os";
 import path from "node:path";
 import { afterEach, describe, expect, it } from "vitest";
 import {
   baselineFromRun,
   enableBaselineConfig,
+  migrateBaseline,
   pruneBaseline,
   readBaseline,
   writeBaseline,
 } from "../src/config/baseline.js";
 import type { HealthRun } from "../src/core/types.js";
+import { applyJscpdMigration, isLegacyJscpdEntry, planJscpdMigration } from "../src/config/baseline-migration.js";
 
 const temporary: string[] = [];
 
@@ -62,6 +65,98 @@ function healthRun(): HealthRun {
 }
 
 describe("baseline file writes", () => {
+  it("migrates only unambiguous legacy jscpd fingerprints and retains uncertain entries", async () => {
+    const legacy = (file: string, line: number) => ({
+      fingerprint: createHash("sha256")
+        .update(["jscpd", "duplication", ".", file, line, "", "duplication", ""].join("\u0000"))
+        .digest("hex")
+        .slice(0, 24),
+      provider: "jscpd",
+      category: "duplication" as const,
+      type: "duplication",
+      file,
+      line,
+    });
+    const existing = {
+      schemaVersion: 1 as const,
+      generatedAt: "old",
+      entries: [legacy("a.ts", 1), legacy("b.ts", 2), legacy("c.ts", 3)],
+    };
+    const run = healthRun();
+    const result = run.results[0]!;
+    const finding = result.findings[0]!;
+    result.findings = [
+      {
+        ...finding,
+        provider: "jscpd",
+        category: "duplication",
+        type: "duplication",
+        file: "a.ts",
+        line: 1,
+        fingerprint: "new-a",
+      },
+      {
+        ...finding,
+        provider: "jscpd",
+        category: "duplication",
+        type: "duplication",
+        file: "b.ts",
+        line: 2,
+        fingerprint: "new-b1",
+      },
+      {
+        ...finding,
+        provider: "jscpd",
+        category: "duplication",
+        type: "duplication",
+        file: "b.ts",
+        line: 2,
+        fingerprint: "new-b2",
+      },
+    ];
+    const plan = planJscpdMigration(existing, run);
+    expect(plan).toMatchObject({ ambiguous: 1, unmatched: 1 });
+    expect(plan.mappings).toHaveLength(1);
+    expect(plan.mappings[0]).toMatchObject({ fingerprint: "new-a", approved: false, scope: "." });
+    expect(applyJscpdMigration(existing, run, plan).entries).toEqual(existing.entries);
+    const review = { ...plan, mappings: plan.mappings.map((mapping) => ({ ...mapping, approved: true })) };
+    const migrated = applyJscpdMigration(existing, run, review);
+    expect(migrated.migrated).toBe(1);
+    expect(migrated.entries[0]?.fingerprint).toBe("new-a");
+    expect(migrated.entries.slice(1)).toEqual(existing.entries.slice(1));
+    expect(isLegacyJscpdEntry(existing.entries[0]!)).toBe(true);
+    expect(() =>
+      applyJscpdMigration(existing, run, {
+        ...review,
+        mappings: review.mappings.map((mapping) => ({ ...mapping, scope: "other" })),
+      }),
+    ).toThrow("stale");
+    expect(() =>
+      applyJscpdMigration(existing, run, {
+        ...review,
+        mappings: [...review.mappings, ...review.mappings],
+      }),
+    ).toThrow("Duplicate");
+    result.findings[0]!.scope = "packages/other";
+    expect(planJscpdMigration(existing, run).mappings).toHaveLength(0);
+    expect(() => applyJscpdMigration(existing, run, review)).toThrow("stale");
+    delete result.findings[0]!.scope;
+
+    const root = await mkdtemp(path.join(os.tmpdir(), "repnix-baseline-"));
+    temporary.push(root);
+    const file = ".repnix-baseline.json";
+    await writeFile(path.join(root, file), JSON.stringify(existing));
+    const pruned = await pruneBaseline(root, file, existing, run);
+    expect(pruned.removed).toBe(0);
+    expect(await readBaseline(root, file)).toEqual(existing);
+    expect(await migrateBaseline(root, file, existing, run, plan)).toEqual({ migrated: 0 });
+    expect(await readBaseline(root, file)).toEqual(existing);
+    expect(await migrateBaseline(root, file, existing, run, review)).toEqual({ migrated: 1 });
+    expect((await readBaseline(root, file)).entries[0]?.fingerprint).toBe("new-a");
+    run.summary.errors = 1;
+    expect(() => planJscpdMigration(existing, run)).toThrow("providers failed");
+  });
+
   it("records each fingerprint once across results, preserving the first entry", () => {
     const run = healthRun();
     const result = run.results[0];
@@ -191,6 +286,30 @@ describe("baseline file writes", () => {
     await writeFile(path.join(root, ".repnix-baseline.json"), `${JSON.stringify(existing, null, 2)}\n`);
 
     const run = healthRun();
+    const beforeKnip = await pruneBaseline(root, ".repnix-baseline.json", existing, run);
+    expect(beforeKnip.removed).toBe(0);
+    const originalResult = run.results[0]!;
+    run.results.push({
+      ...originalResult,
+      provider: "knip",
+      name: "Knip",
+      category: "dead-code",
+      status: "fail",
+      findings: [
+        {
+          ...originalResult.findings[0]!,
+          provider: "Knip",
+          category: "dead-code",
+          type: "command-failure",
+          fingerprint: "command-failure",
+        },
+      ],
+    });
+    expect((await pruneBaseline(root, ".repnix-baseline.json", existing, run)).removed).toBe(0);
+    run.results[1]!.status = "warn";
+    expect((await pruneBaseline(root, ".repnix-baseline.json", existing, run)).removed).toBe(0);
+    run.results[1]!.status = "pass";
+    run.results[1]!.findings = [];
     run.results[0]!.findings.push({
       id: "new-id",
       fingerprint: "new-fingerprint",

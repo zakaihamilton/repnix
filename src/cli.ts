@@ -81,6 +81,8 @@ const check = program
     return jobs;
   })
   .option("--write-baseline [path]", "record current findings and fail future checks only on new findings")
+  .option("--plan-baseline-migration <file>", "write unapproved legacy jscpd mappings for review")
+  .option("--migrate-baseline <review-file>", "apply approved mappings from a reviewed migration file")
   .option("--prune-baseline", "remove resolved findings from the configured baseline without absorbing new ones")
   .action(
     async (
@@ -93,6 +95,8 @@ const check = program
         changed?: boolean | string;
         jobs?: number;
         writeBaseline?: boolean | string;
+        planBaselineMigration?: string;
+        migrateBaseline?: string;
         pruneBaseline?: boolean;
       },
     ) => {

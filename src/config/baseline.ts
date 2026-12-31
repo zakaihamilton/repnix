@@ -4,6 +4,7 @@ import { z } from "zod";
 import type { BaselineFile, HealthRun } from "../core/types.js";
 import { HEALTH_CATEGORIES, type HealthCategory } from "../core/health-category.js";
 import { formatJson } from "./json-format.js";
+import { applyJscpdMigration, isLegacyJscpdEntry } from "./baseline-migration.js";
 
 const entrySchema = z
   .object({
@@ -104,6 +105,26 @@ export async function enableBaselineConfig(root: string, file: string): Promise<
   await writeFile(configPath, formatJson(config, existingRaw), "utf8");
 }
 
+export async function migrateBaseline(
+  root: string,
+  file: string,
+  existing: BaselineFile,
+  run: HealthRun,
+  review: unknown,
+) {
+  const result = applyJscpdMigration(existing, run, review);
+  if (result.migrated > 0) {
+    const baselinePath = resolveBaselinePath(root, file);
+    const raw = await readFile(baselinePath, "utf8");
+    await writeFile(
+      baselinePath,
+      formatJson({ ...existing, generatedAt: new Date().toISOString(), entries: result.entries }, raw),
+      "utf8",
+    );
+  }
+  return { migrated: result.migrated };
+}
+
 export async function pruneBaseline(
   root: string,
   file: string,
@@ -117,8 +138,22 @@ export async function pruneBaseline(
   const currentFingerprints = new Set(
     run.results.flatMap((result) => result.findings.map((finding) => finding.fingerprint)),
   );
+  const completedChecks = new Set(
+    run.results
+      .filter(
+        (result) =>
+          ["pass", "warn"].includes(result.status) &&
+          !result.findings.some((finding) => finding.type === "command-failure"),
+      )
+      .flatMap((result) =>
+        [result.provider, result.name].map((provider) => `${provider.toLowerCase()}\u0000${result.scope ?? "."}`),
+      ),
+  );
   const remainingEntries = existing.entries.filter((entry) => {
     if (category && entry.category !== category) return true;
+    // Legacy location fingerprints cannot prove that a moved block was resolved.
+    if (isLegacyJscpdEntry(entry)) return true;
+    if (!completedChecks.has(`${entry.provider.toLowerCase()}\u0000${entry.scope ?? "."}`)) return true;
     return currentFingerprints.has(entry.fingerprint);
   });
   const removed = existing.entries.length - remainingEntries.length;

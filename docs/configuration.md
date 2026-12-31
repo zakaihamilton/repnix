@@ -85,11 +85,35 @@ npx repnix check --write-baseline
 
 This writes `.repnix-baseline.json` and enables it in `repnix.config.json`. Findings are then classified as `new`, `existing`, or `resolved`, and only new findings fail by default. Provider errors and missing required coverage can never be hidden by a baseline. Ordinary checks never rewrite the file.
 
+For baselines created before jscpd switched to content-based fingerprints,
+generate a review file with a full check.
+
+```bash
+npx repnix check --plan-baseline-migration migration-review.json
+```
+
+Compare each proposed block with the original code in version control. Set
+`approved` to `true` only for verified mappings, then apply them with another
+full check.
+
+```bash
+npx repnix check --migrate-baseline migration-review.json
+```
+
+The old fingerprint did not record block content. Ambiguous, unmatched, and
+unapproved entries remain unchanged. Approved mappings are checked again
+against the current run and rejected if stale. The report and exit code
+describe the check before migration. Rerun the check afterward.
+
 To remove resolved findings without absorbing new regressions, run:
 
 ```bash
 npx repnix check --prune-baseline
 ```
+
+Pruning retains legacy jscpd entries until they are migrated or manually
+reviewed. It also retains entries for failed or incomplete checks. Migration
+and pruning require checks without provider errors.
 
 ## Exit codes and machine-readable output
 
