@@ -1,7 +1,14 @@
-import { mkdir, writeFile } from "node:fs/promises";
+import { mkdir, readFile, writeFile } from "node:fs/promises";
 import path from "node:path";
 import { readConfig } from "../config/repo-health-config.js";
-import { enableBaselineConfig, pruneBaseline, readBaseline, writeBaseline } from "../config/baseline.js";
+import { planJscpdMigration } from "../config/baseline-migration.js";
+import {
+  enableBaselineConfig,
+  migrateBaseline,
+  pruneBaseline,
+  readBaseline,
+  writeBaseline,
+} from "../config/baseline.js";
 import { CATEGORY_LABELS, HEALTH_CATEGORIES, isHealthCategory } from "../core/health-category.js";
 import type { HealthRun } from "../core/types.js";
 import { detectChangedFiles } from "../repository/changed-files.js";
@@ -25,6 +32,8 @@ export interface CheckOptions extends DiagnosticOptions {
   output?: string;
   changed?: boolean | string;
   writeBaseline?: boolean | string;
+  planBaselineMigration?: string;
+  migrateBaseline?: string;
   pruneBaseline?: boolean;
   jobs?: number;
 }
@@ -77,18 +86,25 @@ export async function checkCommand(category: string | undefined, options: CheckO
   if (options.format && !VALID_CHECK_FORMATS.includes(options.format)) {
     throw new Error(`Unknown check format '${options.format}'. Use ${VALID_CHECK_FORMATS.join(", ")}.`);
   }
-  if (options.writeBaseline && options.pruneBaseline) {
-    throw new Error("Use either --write-baseline or --prune-baseline, not both.");
+  if (
+    [options.writeBaseline, options.pruneBaseline, options.planBaselineMigration, options.migrateBaseline].filter(
+      Boolean,
+    ).length > 1
+  ) {
+    throw new Error("Use only one baseline maintenance option at a time.");
   }
-  if (options.pruneBaseline && options.changed) {
+  if (options.pruneBaseline && options.changed)
     throw new Error("Cannot combine --prune-baseline with --changed. Run a full check to prune the baseline safely.");
-  }
+  if ((options.migrateBaseline || options.planBaselineMigration) && options.changed)
+    throw new Error("Cannot combine --migrate-baseline with --changed. Run a full check.");
+  if ((options.migrateBaseline || options.planBaselineMigration) && category)
+    throw new Error("Cannot combine --migrate-baseline with a category. Run a full check.");
   const logger = resolveDiagnosticLogger(options);
   const audit = await auditRepository(process.cwd(), { ...options, logger });
   const availableCategories = audit.registry?.categories.map((entry) => entry.id) ?? HEALTH_CATEGORIES;
   assertValidCategory(category, availableCategories, CATEGORY_LABELS);
   const { config } = await readConfig(audit.context.root);
-  if (options.pruneBaseline && !config.baseline) {
+  if ((options.pruneBaseline || options.migrateBaseline || options.planBaselineMigration) && !config.baseline) {
     throw new Error("No baseline is configured in repnix.config.json. Run 'repnix check --write-baseline' first.");
   }
   const changedFiles =
@@ -145,6 +161,18 @@ export async function checkCommand(category: string | undefined, options: CheckO
       );
     }
     return run.summary.exitCode;
+  }
+  if (options.planBaselineMigration && baseline) {
+    const plan = planJscpdMigration(baseline, run);
+    await writeFile(path.resolve(options.planBaselineMigration), `${JSON.stringify(plan, null, 2)}\n`, { flag: "wx" });
+    process.stderr.write(
+      `Migration review written to ${options.planBaselineMigration}. All mappings require approval.\n`,
+    );
+  }
+  if (options.migrateBaseline && baseline && config.baseline) {
+    const review = JSON.parse(await readFile(path.resolve(options.migrateBaseline), "utf8")) as unknown;
+    const result = await migrateBaseline(audit.context.root, config.baseline.path, baseline, run, review);
+    process.stderr.write(`Migrated ${result.migrated} approved jscpd entries.\n`);
   }
   return run.summary.exitCode;
 }
