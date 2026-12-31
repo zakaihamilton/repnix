@@ -2,7 +2,13 @@ import { mkdtemp, readFile, rm, writeFile } from "node:fs/promises";
 import os from "node:os";
 import path from "node:path";
 import { afterEach, describe, expect, it } from "vitest";
-import { enableBaselineConfig, pruneBaseline, readBaseline, writeBaseline } from "../src/config/baseline.js";
+import {
+  baselineFromRun,
+  enableBaselineConfig,
+  pruneBaseline,
+  readBaseline,
+  writeBaseline,
+} from "../src/config/baseline.js";
 import type { HealthRun } from "../src/core/types.js";
 
 const temporary: string[] = [];
@@ -56,6 +62,39 @@ function healthRun(): HealthRun {
 }
 
 describe("baseline file writes", () => {
+  it("records each fingerprint once across results, preserving the first entry", () => {
+    const run = healthRun();
+    const result = run.results[0];
+    if (!result) throw new Error("Expected a provider result");
+    const finding = result.findings[0];
+    if (!finding) throw new Error("Expected a finding");
+    result.findings.push({ ...finding, line: 42 });
+    run.results.push({
+      ...result,
+      provider: "another-provider",
+      findings: [
+        { ...finding, provider: "another-provider" },
+        { ...finding, fingerprint: "another-fingerprint" },
+      ],
+    });
+
+    expect(baselineFromRun(run).entries).toEqual([
+      {
+        fingerprint: finding.fingerprint,
+        provider: finding.provider,
+        category: finding.category,
+        type: finding.type,
+      },
+      {
+        fingerprint: "another-fingerprint",
+        provider: finding.provider,
+        category: finding.category,
+        type: finding.type,
+      },
+    ]);
+    expect(result.findings).toHaveLength(2);
+  });
+
   it("preserves tab indentation, CRLF endings, and existing trailing newlines", async () => {
     const root = await mkdtemp(path.join(os.tmpdir(), "repnix-baseline-"));
     temporary.push(root);

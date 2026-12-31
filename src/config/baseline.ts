@@ -47,17 +47,23 @@ export async function readBaseline(root: string, file: string): Promise<Baseline
 }
 
 export function baselineFromRun(run: HealthRun): BaselineFile {
-  const entries = run.results.flatMap((result) =>
-    result.findings.map((finding) => ({
-      fingerprint: finding.fingerprint,
-      provider: finding.provider,
-      category: finding.category,
-      type: finding.type,
-      ...(finding.scope ? { scope: finding.scope } : {}),
-      ...(finding.file ? { file: finding.file } : {}),
-      ...(finding.line ? { line: finding.line } : {}),
-    })),
-  );
+  const seen = new Set<string>();
+  const entries: BaselineFile["entries"] = [];
+  for (const result of run.results) {
+    for (const finding of result.findings) {
+      if (seen.has(finding.fingerprint)) continue;
+      seen.add(finding.fingerprint);
+      entries.push({
+        fingerprint: finding.fingerprint,
+        provider: finding.provider,
+        category: finding.category,
+        type: finding.type,
+        ...(finding.scope ? { scope: finding.scope } : {}),
+        ...(finding.file ? { file: finding.file } : {}),
+        ...(finding.line ? { line: finding.line } : {}),
+      });
+    }
+  }
   return { schemaVersion: 1, generatedAt: new Date().toISOString(), entries };
 }
 
