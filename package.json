@@ -1,6 +1,6 @@
 {
   "name": "repnix",
-  "version": "1.4.0",
+  "version": "1.5.0",
   "description": "Local-first repository health orchestration for JavaScript and TypeScript projects",
   "repository": {
     "type": "git",

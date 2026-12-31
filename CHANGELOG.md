@@ -4,6 +4,12 @@
 
 - Buffer debug provider output until completion to improve credential redaction; omit output that exceeds the limit.
 
+## 1.5.0
+
+### Minor Changes
+
+- f9c5505: Add reviewed legacy baseline migration and preserve entries when checks do not complete.
+
 ## 1.4.0
 
 ### Minor Changes
